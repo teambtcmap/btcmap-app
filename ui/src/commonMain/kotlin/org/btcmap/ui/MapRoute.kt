@@ -18,6 +18,7 @@ import org.btcmap.account.isAdmin
 import org.btcmap.api.addPlaceImage
 import org.btcmap.api.deleteEvent
 import org.btcmap.api.deletePlaceImage
+import org.btcmap.api.getBusinessTags
 import org.btcmap.api.getOsmUserAvatarUrl
 import org.btcmap.api.getPendingEvents
 import org.btcmap.api.getPlaceCoordinates
@@ -56,7 +57,6 @@ import org.btcmap.settings.verifiedFilterMinVerifiedAt
 import org.btcmap.sync.SyncEvent
 import org.btcmap.sync.SyncState
 import org.btcmap.ui.map.MarkerKind
-import org.btcmap.ui.map.SearchActions
 import org.btcmap.ui.map.categoryToken
 import org.btcmap.util.rethrowIfCancellation
 
@@ -71,6 +71,7 @@ import org.btcmap.util.rethrowIfCancellation
  */
 @Composable
 internal fun MapRoute(
+    mapNavigation: MapNavigationState,
     services: AppServices,
     platform: AppPlatform,
     labels: AppLabels,
@@ -97,6 +98,7 @@ internal fun MapRoute(
     val syncState by services.syncController.state.collectAsState()
     val updateAvailable by platform.updateAvailable.collectAsState()
 
+    val businesses = mapNavigation.businesses
     var currentOpenPlaceId by remember { mutableStateOf(openPlaceId) }
     var openTarget by remember { mutableStateOf<Pair<Double, Double>?>(null) }
     // The kind to reveal when moving to [openTarget]. Only a note focus sets
@@ -146,8 +148,20 @@ internal fun MapRoute(
     // a promotion made elsewhere is reflected.
     LaunchedEffect(userVersion, syncState) {
         val user = withContext(ioDispatcher) { services.db.user.select() }
+        businesses.saved = user?.savedPlaces?.map { it.id }?.toSet()
         isAdmin = user?.isAdmin() == true
         canManageEvents = user?.canManageEvents() == true
+    }
+
+    LaunchedEffect(businesses.requested) {
+        if (!businesses.requested) return@LaunchedEffect
+        try {
+            businesses.directory = withContext(ioDispatcher) { services.api.getBusinessTags() }
+        } catch (t: Throwable) {
+            t.rethrowIfCancellation()
+            businesses.failed = true
+        }
+        businesses.requested = false
     }
 
     // The pending-event count is a network read: refetched when the
@@ -205,6 +219,7 @@ internal fun MapRoute(
         scope.launch {
             try {
                 SavedItems.togglePlace(services.api, services.db, place.id, place.name.orEmpty())
+                userVersion++
                 bookmarked = SavedItems.isPlaceSaved(services.db, place.id)
             } catch (t: Throwable) {
                 t.rethrowIfCancellation()
@@ -263,28 +278,8 @@ internal fun MapRoute(
         globeMode = services.settings.globeMode,
         iconFont = services.iconFont,
         placeSheetStrings = labels.placeStrings,
-        searchActions = SearchActions(onSettings = { onNavigate(AppRoute.Settings) }),
-        onAddPlace = { lat, lon ->
-            if (services.settings.authorized) {
-                onNavigate(AppRoute.AddPlace(lat, lon))
-            } else {
-                onShowAuth()
-            }
-        },
-        onAddEvent = { lat, lon ->
-            if (services.settings.authorized) {
-                onNavigate(AppRoute.AddEvent(lat, lon))
-            } else {
-                onShowAuth()
-            }
-        },
-        onAddNote = { lat, lon ->
-            if (services.settings.authorized) {
-                onNavigate(AppRoute.AddNote(lat, lon))
-            } else {
-                onShowAuth()
-            }
-        },
+        mapNavigation = mapNavigation,
+        filterLabels = labels.mapMenu,
         onAddPlaceFromPoi = { poi ->
             if (services.settings.authorized) {
                 onNavigate(

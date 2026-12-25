@@ -55,9 +55,10 @@ import org.btcmap.settings.showAttribution
 import org.btcmap.settings.verifiedFilterMinVerifiedAt
 import org.btcmap.sync.SyncEvent
 import org.btcmap.sync.SyncState
+import org.btcmap.ui.map.MapFilters
 import org.btcmap.ui.map.MarkerKind
-import org.btcmap.ui.map.SearchActions
 import org.btcmap.ui.map.categoryToken
+import org.btcmap.ui.map.toggled
 import org.btcmap.util.rethrowIfCancellation
 
 /**
@@ -71,6 +72,7 @@ import org.btcmap.util.rethrowIfCancellation
  */
 @Composable
 internal fun MapRoute(
+    mapNavigation: MapNavigationState,
     services: AppServices,
     platform: AppPlatform,
     labels: AppLabels,
@@ -263,26 +265,10 @@ internal fun MapRoute(
         globeMode = services.settings.globeMode,
         iconFont = services.iconFont,
         placeSheetStrings = labels.placeStrings,
-        searchActions = SearchActions(onSettings = { onNavigate(AppRoute.Settings) }),
-        onAddPlace = { lat, lon ->
-            if (services.settings.authorized) {
-                onNavigate(AppRoute.AddPlace(lat, lon))
-            } else {
-                onShowAuth()
-            }
-        },
-        onAddEvent = { lat, lon ->
-            if (services.settings.authorized) {
-                onNavigate(AppRoute.AddEvent(lat, lon))
-            } else {
-                onShowAuth()
-            }
-        },
-        onAddNote = { lat, lon ->
-            if (services.settings.authorized) {
-                onNavigate(AppRoute.AddNote(lat, lon))
-            } else {
-                onShowAuth()
+        mapNavigation = mapNavigation,
+        filterAction = {
+            MapFilters(labels.mapMenu, visibleMarkerKinds) { kind ->
+                onMarkerKindsChange(visibleMarkerKinds.toggled(kind))
             }
         },
         onAddPlaceFromPoi = { poi ->

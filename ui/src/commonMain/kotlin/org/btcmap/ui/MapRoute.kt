@@ -107,6 +107,7 @@ internal fun MapRoute(
     // as a selected place shows the map's place sheet.
     var sheetEvent by remember { mutableStateOf<Event?>(null) }
     var photos by remember { mutableStateOf(emptyList<PlacePhoto>()) }
+    var sheetId by remember { mutableStateOf<Long?>(null) }
     var bookmarked by remember { mutableStateOf(false) }
     var addingPhoto by remember { mutableStateOf(false) }
     var reloadKey by remember { mutableStateOf(0) }
@@ -191,9 +192,14 @@ internal fun MapRoute(
     }
 
     fun refreshSheet(place: Place) {
+        sheetId = place.id
+        bookmarked = false
+        photos = emptyList()
         scope.launch {
-            bookmarked = SavedItems.isPlaceSaved(services.db, place.id)
-            photos = loadPhotos(services, place.id)
+            val saved = SavedItems.isPlaceSaved(services.db, place.id)
+            if (sheetId == place.id) bookmarked = saved
+            val loaded = loadPhotos(services, place.id)
+            if (sheetId == place.id) photos = loaded
         }
     }
 
@@ -205,7 +211,8 @@ internal fun MapRoute(
         scope.launch {
             try {
                 SavedItems.togglePlace(services.api, services.db, place.id, place.name.orEmpty())
-                bookmarked = SavedItems.isPlaceSaved(services.db, place.id)
+                val saved = SavedItems.isPlaceSaved(services.db, place.id)
+                if (sheetId == place.id) bookmarked = saved
             } catch (t: Throwable) {
                 t.rethrowIfCancellation()
                 platform.showError(t)

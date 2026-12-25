@@ -13,10 +13,8 @@ data class SettingsStrings(
     val accountSecondary: String,
     val language: String,
     val languageValue: String,
-    val mapStyle: String,
-    val mapStyleValue: String,
-    val customizeColors: String,
-    val customizeColorsSecondary: String,
+    val appearanceTitle: String,
+    val appearanceSummary: String,
     val verifiedFilter: String,
     val verifiedFilterValue: String,
     val showAttribution: String,
@@ -107,23 +105,15 @@ fun settingsItems(
             icon = "language",
         )
     )
-    add(SettingsItem.Header("headerMap", strings.sectionMap))
     add(
         SettingsItem.Action(
-            "mapStyle",
-            strings.mapStyle,
-            strings.mapStyleValue,
-            icon = "map",
-        )
-    )
-    add(
-        SettingsItem.Action(
-            "customizeColors",
-            strings.customizeColors,
-            strings.customizeColorsSecondary,
+            "appearance",
+            strings.appearanceTitle,
+            strings.appearanceSummary,
             icon = "palette",
         )
     )
+    add(SettingsItem.Header("headerMap", strings.sectionMap))
     add(
         SettingsItem.Action(
             "verifiedFilter",

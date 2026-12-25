@@ -30,9 +30,8 @@ class SettingsModelTest {
                 "account",
                 "headerGeneral",
                 "language",
+                "appearance",
                 "headerMap",
-                "mapStyle",
-                "customizeColors",
                 "verifiedFilter",
                 "showAttribution",
                 "mapRotation",
@@ -266,16 +265,10 @@ class SettingsModelTest {
     }
 
     @Test
-    fun mapColorItems_comeFromTheSharedRegistry() {
+    fun mapStillReadsAnExistingMarkerColour() {
         val settings = settings()
         settings.setMapColor(MapColor.MarkerBackground, 0xFF112233.toInt())
-
-        val items = mapColorItems(settings) { it.key }
-
-        assertEquals(MapColor.entries.map { it.key }, items.map { it.key })
-        val marker = items.first { it.key == MapColor.MarkerBackground.key }
-        assertEquals("#FF112233", marker.value)
-        assertEquals(Color(0xFF112233.toInt()), marker.color)
+        assertEquals(Color(0xFF112233.toInt()), markerPalette(settings).markerBackground)
     }
 
     private fun strings() = SettingsStrings(
@@ -283,10 +276,8 @@ class SettingsModelTest {
         accountSecondary = "account-secondary",
         language = "language",
         languageValue = "language-value",
-        mapStyle = "map-style",
-        mapStyleValue = "map-style-value",
-        customizeColors = "customize-colors",
-        customizeColorsSecondary = "customize-colors-secondary",
+        appearanceTitle = "customize-colors",
+        appearanceSummary = "customize-colors-secondary",
         verifiedFilter = "verified-filter",
         verifiedFilterValue = "verified-filter-value",
         showAttribution = "show-attribution",

@@ -81,6 +81,10 @@ internal val TEST_SETTINGS_PAGE_LABELS = SettingsPageLabels(
     logIn = "Log in",
     loggedInAs = { "Logged in as $it" },
     openProfile = "Click to see your profile",
+    themeTitle = "Theme",
+    themeName = { it.name },
+    resetMapColors = "Reset map colours",
+    automaticStyleDescription = "Follows the theme",
     mapStyle = "Map style",
     mapStyleValue = {
         when (it) {
@@ -92,8 +96,8 @@ internal val TEST_SETTINGS_PAGE_LABELS = SettingsPageLabels(
             MapStyle.DarkMatter -> "OpenFreeMap Dark Matter"
         }
     },
-    customizeColors = "Customize colors",
-    customizeColorsSecondary = "Marker, badge and button colors",
+    appearanceTitle = "Appearance",
+    appearanceSummary = "Theme and map style",
     verifiedFilter = "Only show places",
     verifiedFilterValue = { "Verified within $it years" },
     verifiedFilterYears = listOf(1, 2, 3),

@@ -2,6 +2,16 @@ package org.btcmap.i18n.tables
 
 // Migrated from app/src/main/res/values-hu/strings.xml
 internal val HU: Map<String, String> = mapOf(
+        "appearance_auto_description" to "A térkép a témát követi. A Világos témához világos, a Sötét és a Bitcoin témához sötét térkép tartozik. A Rendszer beállítás a készülék témáját követi.",
+        "appearance_auto" to "Automatikus",
+        "appearance_bitcoin" to "Bitcoin",
+        "appearance_dark" to "Sötét",
+        "appearance_light" to "Világos",
+        "appearance_system" to "Rendszer",
+        "appearance_theme" to "Téma",
+        "appearance_summary" to "Téma és térképstílus",
+        "appearance" to "Megjelenés",
+        "appearance_reset_colors" to "Térképszínek visszaállítása",
         "account" to "BTC Map-fiók",
         "account_created_sign_in_failed" to "A fiókod létrejött, de a bejelentkezés nem sikerült. Kérjük, jelentkezz be.",
         "activity_feed_title" to "Aktivitás",

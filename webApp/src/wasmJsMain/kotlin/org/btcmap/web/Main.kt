@@ -432,6 +432,7 @@ private fun StartupMessage(title: String, body: String) {
  */
 private fun titleFor(route: AppRoute): String = when (route) {
     is AppRoute.EventDetails -> "${route.event.name} - BTC Map"
+    is AppRoute.SubmissionDetails -> "${route.submission.name} - BTC Map"
     is AppRoute.Place -> route.placeName?.let { "$it - BTC Map" } ?: "BTC Map"
     is AppRoute.Area -> route.areaName?.let { "$it - BTC Map" } ?: "BTC Map"
     is AppRoute.AreaClaim -> route.areaName.takeIf { it.isNotBlank() }?.let { "$it - BTC Map" } ?: "BTC Map"

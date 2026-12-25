@@ -30,7 +30,6 @@ import org.btcmap.api.editEvent
 import org.btcmap.api.getDashboard
 import org.btcmap.api.getEvent
 import org.btcmap.api.createNote
-import org.btcmap.api.getOpenPlaceSubmissions
 import org.btcmap.api.getRecentPlaceImages
 import org.btcmap.api.restoreComment
 import org.btcmap.api.searchComments
@@ -40,6 +39,7 @@ import org.btcmap.api.preferredPublicUserName
 import org.btcmap.api.revokeEvent
 import org.btcmap.api.searchUsers
 import org.btcmap.api.setEventStatus
+import org.btcmap.api.updatePlaceSubmission
 import org.btcmap.api.updateUser
 import org.btcmap.api.setAreaDescription
 import org.btcmap.api.setAreaName
@@ -47,6 +47,7 @@ import org.btcmap.api.submitEvent
 import org.btcmap.api.submitPlace
 import org.btcmap.api.toEvent
 import org.btcmap.api.verifyArea
+import org.btcmap.account.isAdmin
 import org.btcmap.db.table.area.Area
 import org.btcmap.db.table.area.geoJsonGeometry
 import org.btcmap.db.table.event.Event
@@ -635,6 +636,17 @@ fun AppRoot(
                 services = services,
                 platform = platform,
                 labels = labels,
+                onBack = back,
+                onOpenSubmission = { submission ->
+                    nav.push(AppRoute.SubmissionDetails(submission))
+                },
+            )
+
+            is AppRoute.SubmissionDetails -> SubmissionDetailsRoute(
+                services = services,
+                platform = platform,
+                labels = labels,
+                submission = route.submission,
                 onBack = back,
             )
 
@@ -1263,9 +1275,12 @@ private fun ManageSubmissionsRoute(
     platform: AppPlatform,
     labels: AppLabels,
     onBack: () -> Unit,
+    onOpenSubmission: (ManageSubmissionUi) -> Unit,
 ) {
     val mapStyle = services.rememberMapStyle()
     val filterState = rememberManageSubmissionsFilterState(
+        initial = services.settings.manageSubmissionFilters,
+        onFiltersChange = { services.settings.manageSubmissionFilters = it },
         loadAreas = {
             withContext(ioDispatcher) {
                 services.db.area.selectAll().map { area ->
@@ -1298,20 +1313,9 @@ private fun ManageSubmissionsRoute(
     ) {
         ManageSubmissionsScreen(
             labels = labels.manageSubmissions,
-            load = {
+            load = { filters ->
                 withContext(ioDispatcher) {
-                    services.api.getOpenPlaceSubmissions().map { submission ->
-                        ManageSubmissionUi(
-                            id = submission.id,
-                            origin = submission.origin,
-                            name = submission.name,
-                            category = submission.category,
-                            lat = submission.lat,
-                            lon = submission.lon,
-                            createdAt = submission.createdAt,
-                            ticketUrl = submission.ticketUrl,
-                        )
-                    }
+                    services.api.loadManageSubmissions(filters)
                 }
             },
             filterState = filterState,
@@ -1344,7 +1348,65 @@ private fun ManageSubmissionsRoute(
                     modifier = mapModifier,
                 )
             },
+            onOpenSubmission = onOpenSubmission,
+        )
+    }
+}
+
+/**
+ * The submission details route: the shared [ManageSubmissionDetailsScreen] under
+ * the standard top bar, with the host's mini map and browser for the review
+ * ticket. Opened from the manage-submissions list.
+ */
+@Composable
+private fun SubmissionDetailsRoute(
+    services: AppServices,
+    platform: AppPlatform,
+    labels: AppLabels,
+    submission: ManageSubmissionUi,
+    onBack: () -> Unit,
+) {
+    val mapStyle = services.rememberMapStyle()
+    val canEdit by produceState(initialValue = false) {
+        value = withContext(ioDispatcher) { services.db.user.select()?.isAdmin() == true }
+    }
+    ScreenPage(
+        title = submission.name,
+        onBack = onBack,
+        backContentDescription = labels.back,
+    ) {
+        ManageSubmissionDetailsScreen(
+            submission = submission,
+            labels = labels.manageSubmissions,
+            map = { mapModifier ->
+                SubmissionMiniMap(
+                    lat = submission.lat,
+                    lon = submission.lon,
+                    styleUrl = mapStyle.url,
+                    styleJson = mapStyle.json,
+                    palette = markerPalette(services.settings),
+                    modifier = mapModifier,
+                )
+            },
             onOpenTicket = platform::openUrl,
+            canEdit = canEdit,
+            updateRevocationProcessed = { id, processed ->
+                withContext(ioDispatcher) {
+                    services.api.updatePlaceSubmission(
+                        id = id,
+                        revocationProcessed = processed,
+                    ).toManageSubmissionUi()
+                }
+            },
+            updateOsmId = { id, osmId ->
+                withContext(ioDispatcher) {
+                    services.api.updatePlaceSubmission(
+                        id = id,
+                        osmId = osmId,
+                        clearOsmId = osmId == null,
+                    ).toManageSubmissionUi()
+                }
+            },
         )
     }
 }

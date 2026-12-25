@@ -52,7 +52,7 @@ class PlaceSubmissionApiTest : ApiTestBase() {
     }
 
     @Test
-    fun getOpenPlaceSubmissions_parsesTheOpenListAndOptionalSource() = runTest {
+    fun getOpenPlaceSubmissions_parsesTheOpenListAndSendsFilterParameters() = runTest {
         enqueueJson(
             """
             [
@@ -75,12 +75,19 @@ class PlaceSubmissionApiTest : ApiTestBase() {
             """.trimIndent()
         )
 
-        val submissions = api().getOpenPlaceSubmissions(source = "square")
+        val submissions = api().getOpenPlaceSubmissions(
+            source = "square",
+            days = 7,
+            areaIds = listOf(2L, 1L),
+        )
 
         val request = takeRequest()
         Assert.assertEquals("GET", request.method)
         Assert.assertEquals("/v4/place-submissions", request.url.encodedPath)
         Assert.assertEquals("square", request.url.queryParameter("source"))
+        Assert.assertEquals("7", request.url.queryParameter("days"))
+        Assert.assertEquals("1,2", request.url.queryParameter("areas"))
+        Assert.assertEquals("false", request.url.queryParameter("revoked"))
         Assert.assertEquals(1, submissions.size)
         Assert.assertEquals("Vibrissae LLC", submissions[0].name)
         Assert.assertEquals("square", submissions[0].origin)
@@ -89,6 +96,206 @@ class PlaceSubmissionApiTest : ApiTestBase() {
             "https://gitea.btcmap.org/teambtcmap/btcmap-data/issues/24272",
             submissions[0].ticketUrl,
         )
+    }
+
+    @Test
+    fun getOpenPlaceSubmissions_omitsOffFiltersAndDropsClosedOrDeletedRows() = runTest {
+        enqueueJson(
+            """
+            [
+                {
+                    "id": 1,
+                    "origin": "user",
+                    "external_id": "a",
+                    "lat": 1.0,
+                    "lon": 2.0,
+                    "category": "cafe",
+                    "name": "Open",
+                    "extra_fields": {},
+                    "revoked": false,
+                    "created_at": "2026-08-25T02:25:35.917Z",
+                    "updated_at": "2026-08-25T02:35:01.334Z"
+                },
+                {
+                    "id": 2,
+                    "origin": "user",
+                    "external_id": "b",
+                    "lat": 1.0,
+                    "lon": 2.0,
+                    "category": "cafe",
+                    "name": "Closed",
+                    "extra_fields": {},
+                    "revoked": false,
+                    "created_at": "2026-08-25T02:25:35.917Z",
+                    "updated_at": "2026-08-25T02:35:01.334Z",
+                    "closed_at": "2026-08-26T02:25:35.917Z"
+                },
+                {
+                    "id": 3,
+                    "origin": "user",
+                    "external_id": "c",
+                    "lat": 1.0,
+                    "lon": 2.0,
+                    "category": "cafe",
+                    "name": "Deleted",
+                    "extra_fields": {},
+                    "revoked": false,
+                    "created_at": "2026-08-25T02:25:35.917Z",
+                    "updated_at": "2026-08-25T02:35:01.334Z",
+                    "deleted_at": "2026-08-26T02:25:35.917Z"
+                }
+            ]
+            """.trimIndent()
+        )
+
+        val submissions = api().getOpenPlaceSubmissions()
+
+        val request = takeRequest()
+        Assert.assertEquals("/v4/place-submissions", request.url.encodedPath)
+        Assert.assertNull(request.url.queryParameter("source"))
+        Assert.assertNull(request.url.queryParameter("days"))
+        Assert.assertNull(request.url.queryParameter("areas"))
+        Assert.assertEquals("false", request.url.queryParameter("revoked"))
+        Assert.assertEquals(listOf(1L), submissions.map { it.id })
+    }
+
+    @Test
+    fun getPlaceSubmissions_omitsRevokedFilterAndParsesRevocationState() = runTest {
+        enqueueJson(
+            """
+            [
+                {
+                    "id": 1,
+                    "origin": "user",
+                    "external_id": "a",
+                    "lat": 1.0,
+                    "lon": 2.0,
+                    "category": "cafe",
+                    "name": "Open",
+                    "extra_fields": {},
+                    "revoked": false,
+                    "revocation_processed": false,
+                    "created_at": "2026-08-25T02:25:35.917Z",
+                    "updated_at": "2026-08-25T02:25:35.917Z"
+                },
+                {
+                    "id": 2,
+                    "origin": "user",
+                    "external_id": "b",
+                    "lat": 1.0,
+                    "lon": 2.0,
+                    "category": "cafe",
+                    "name": "Pending revocation",
+                    "extra_fields": {},
+                    "revoked": true,
+                    "revocation_processed": false,
+                    "created_at": "2026-08-25T02:25:35.917Z",
+                    "updated_at": "2026-08-25T02:25:35.917Z"
+                },
+                {
+                    "id": 3,
+                    "origin": "user",
+                    "external_id": "c",
+                    "lat": 1.0,
+                    "lon": 2.0,
+                    "category": "cafe",
+                    "name": "Closed",
+                    "extra_fields": {},
+                    "revoked": false,
+                    "revocation_processed": false,
+                    "created_at": "2026-08-25T02:25:35.917Z",
+                    "updated_at": "2026-08-25T02:25:35.917Z",
+                    "closed_at": "2026-08-26T02:25:35.917Z"
+                }
+            ]
+            """.trimIndent()
+        )
+
+        val submissions = api().getPlaceSubmissions(
+            source = "user",
+            days = 30,
+            areaIds = listOf(1L),
+        )
+
+        val request = takeRequest()
+        Assert.assertEquals("/v4/place-submissions", request.url.encodedPath)
+        Assert.assertEquals("user", request.url.queryParameter("source"))
+        Assert.assertEquals("30", request.url.queryParameter("days"))
+        Assert.assertEquals("1", request.url.queryParameter("areas"))
+        Assert.assertNull(request.url.queryParameter("revoked"))
+        Assert.assertEquals(listOf(1L, 2L, 3L), submissions.map { it.id })
+        Assert.assertTrue(submissions[1].revoked)
+        Assert.assertFalse(submissions[1].revocationProcessed)
+        Assert.assertEquals("2026-08-26T02:25:35.917Z", submissions[2].closedAt)
+    }
+
+    @Test
+    fun updatePlaceSubmission_patchesRevocationProcessedAndOsmId() = runTest {
+        enqueueJson(
+            """
+            {
+                "id": 18108,
+                "origin": "square",
+                "external_id": "LV1",
+                "lat": 1.0,
+                "lon": 2.0,
+                "category": "cafe",
+                "name": "Cafe",
+                "extra_fields": {},
+                "revoked": true,
+                "revocation_processed": true,
+                "osm_id": "node:333",
+                "created_at": "2026-08-25T02:25:35.917Z",
+                "updated_at": "2026-08-25T02:35:01.334Z"
+            }
+            """.trimIndent()
+        )
+
+        val updated = api().updatePlaceSubmission(
+            id = 18108,
+            revocationProcessed = true,
+            osmId = "node:333",
+        )
+
+        val request = takeRequest()
+        Assert.assertEquals("PATCH", request.method)
+        Assert.assertEquals("/v4/place-submissions/18108", request.url.encodedPath)
+        Assert.assertEquals(
+            """{"revocation_processed":true,"osm_id":"node:333"}""",
+            request.jsonBody(),
+        )
+        Assert.assertTrue(updated.revocationProcessed)
+        Assert.assertEquals("node:333", updated.osmId)
+    }
+
+    @Test
+    fun updatePlaceSubmission_clearsOsmIdWithExplicitNull() = runTest {
+        enqueueJson(
+            """
+            {
+                "id": 18108,
+                "origin": "square",
+                "external_id": "LV1",
+                "lat": 1.0,
+                "lon": 2.0,
+                "category": "cafe",
+                "name": "Cafe",
+                "extra_fields": {},
+                "revoked": false,
+                "revocation_processed": false,
+                "created_at": "2026-08-25T02:25:35.917Z",
+                "updated_at": "2026-08-25T02:35:01.334Z"
+            }
+            """.trimIndent()
+        )
+
+        val updated = api().updatePlaceSubmission(id = 18108, clearOsmId = true)
+
+        val request = takeRequest()
+        Assert.assertEquals("PATCH", request.method)
+        Assert.assertEquals("/v4/place-submissions/18108", request.url.encodedPath)
+        Assert.assertEquals("""{"osm_id":null}""", request.jsonBody())
+        Assert.assertNull(updated.osmId)
     }
 
     @Test
@@ -107,6 +314,8 @@ class PlaceSubmissionApiTest : ApiTestBase() {
                     "extra_fields": {"address": "1 Main St"},
                     "ticket_url": "https://gitea.btcmap.org/teambtcmap/btcmap-data/issues/24272",
                     "revoked": false,
+                    "revocation_processed": true,
+                    "osm_id": "node:333",
                     "submitted_by": 7,
                     "created_at": "2026-08-25T02:25:35.917Z",
                     "updated_at": "2026-08-25T02:35:01.334Z"
@@ -151,12 +360,15 @@ class PlaceSubmissionApiTest : ApiTestBase() {
             open.ticketUrl,
         )
         Assert.assertFalse(open.revoked)
+        Assert.assertTrue(open.revocationProcessed)
+        Assert.assertEquals("node:333", open.osmId)
         Assert.assertEquals(7L, open.submittedBy)
         Assert.assertNull(open.closedAt)
         Assert.assertNull(open.deletedAt)
 
         val revoked = submissions[1]
         Assert.assertTrue(revoked.revoked)
+        Assert.assertFalse(revoked.revocationProcessed)
         Assert.assertEquals("2026-08-21T02:25:35.917Z", revoked.closedAt)
         Assert.assertEquals("2026-08-22T02:25:35.917Z", revoked.deletedAt)
         Assert.assertNull(revoked.submittedBy)

@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -38,6 +39,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
@@ -49,18 +51,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.time.Clock
-import kotlin.time.Duration.Companion.days
-import kotlin.time.Instant
+import kotlinx.serialization.json.JsonPrimitive
+import org.btcmap.api.Api
+import org.btcmap.api.PlaceSubmission
+import org.btcmap.api.getPlaceSubmissions
 import org.btcmap.db.table.area.AreaGeometry
 import org.btcmap.util.rethrowIfCancellation
-import org.btcmap.util.toInstantOrNull
+
+/** Test tag prefix for a row's edit action, keyed by the submission id. */
+const val MANAGE_SUBMISSIONS_EDIT_TAG_PREFIX = "manage-submissions-edit-"
+
+/** Old name kept for source compatibility with the previous expand action. */
+const val MANAGE_SUBMISSIONS_EXPAND_TAG_PREFIX = MANAGE_SUBMISSIONS_EDIT_TAG_PREFIX
 
 /** Test tag prefix for a row's ticket action, keyed by the submission id. */
 const val MANAGE_SUBMISSIONS_TICKET_TAG_PREFIX = "manage-submissions-ticket-"
@@ -88,6 +97,9 @@ const val MANAGE_SUBMISSIONS_DATE_OPTION_TAG_PREFIX = "manage-submissions-date-o
 
 /** Test tag prefix for an origin filter option, keyed by the origin name. */
 const val MANAGE_SUBMISSIONS_ORIGIN_OPTION_TAG_PREFIX = "manage-submissions-origin-option-"
+
+/** Test tag prefix for a status filter option, keyed by the option name. */
+const val MANAGE_SUBMISSIONS_STATUS_OPTION_TAG_PREFIX = "manage-submissions-status-option-"
 
 /** The origins offered by the origin filter. */
 val MANAGE_SUBMISSION_ORIGINS = listOf("user", "square", "btcmap-website")
@@ -119,29 +131,50 @@ data class ManageSubmissionAreaUi(
     val geometry: AreaGeometry,
 )
 
-/** The manage-submissions filter selections; all off by default. */
+/** The manage-submissions filter selections; a 30-day window by default. */
 data class ManageSubmissionFilters(
-    val date: ManageSubmissionDateFilter = ManageSubmissionDateFilter.Off,
+    val date: ManageSubmissionDateFilter = ManageSubmissionDateFilter.ThirtyDays,
     /** Empty means off; otherwise submissions must fall inside any selected area. */
     val areaIds: Set<Long> = emptySet(),
     /** Null means off; otherwise only this origin is shown. */
     val origin: String? = null,
+    /** Null means off; otherwise only submissions with this status are shown. */
+    val status: ManageSubmissionStatus? = null,
 )
 
-/** The hoisted state shared by the top-bar filter actions and the list. */
+/**
+ * The hoisted state shared by the top-bar filter actions and the list.
+ * [onFiltersChange] is called whenever a filter changes, so the host can
+ * persist the selection.
+ */
 class ManageSubmissionsFilterState(
     initial: ManageSubmissionFilters = ManageSubmissionFilters(),
+    private val onFiltersChange: (ManageSubmissionFilters) -> Unit = {},
 ) {
-    var filters by mutableStateOf(initial)
+    private var currentFilters by mutableStateOf(initial)
+
+    var filters: ManageSubmissionFilters
+        get() = currentFilters
+        set(value) {
+            if (currentFilters == value) return
+            currentFilters = value
+            onFiltersChange(value)
+        }
+
     var areas by mutableStateOf<List<ManageSubmissionAreaUi>>(emptyList())
 }
 
-/** Loads the selectable areas for the area filter and remembers the filter state. */
+/**
+ * Loads the selectable areas for the area filter and remembers the filter
+ * state, starting from [initial] and reporting each change to [onFiltersChange].
+ */
 @Composable
 fun rememberManageSubmissionsFilterState(
+    initial: ManageSubmissionFilters = ManageSubmissionFilters(),
+    onFiltersChange: (ManageSubmissionFilters) -> Unit = {},
     loadAreas: suspend () -> List<ManageSubmissionAreaUi> = { emptyList() },
 ): ManageSubmissionsFilterState {
-    val state = remember { ManageSubmissionsFilterState() }
+    val state = remember { ManageSubmissionsFilterState(initial, onFiltersChange) }
     LaunchedEffect(Unit) {
         try {
             state.areas = loadAreas().sortedBy { it.name.lowercase() }
@@ -152,7 +185,36 @@ fun rememberManageSubmissionsFilterState(
     return state
 }
 
-/** One open place submission on the moderation screen. */
+/** A place submission's review state on the moderation screen. */
+enum class ManageSubmissionStatus {
+    Open,
+    Closed,
+    PendingRevocation,
+    Revoked;
+
+    companion object {
+        /**
+         * Derives the state from the submission's fields: a revoked import row
+         * with no review ticket is simply revoked, a revocation not yet
+         * processed wins over a closed row, and anything closed, deleted or
+         * revoked is no longer open.
+         */
+        fun fromSubmission(
+            closedAt: String? = null,
+            revoked: Boolean = false,
+            revocationProcessed: Boolean = false,
+            deletedAt: String? = null,
+            ticketUrl: String? = null,
+        ): ManageSubmissionStatus = when {
+            revoked && ticketUrl == null -> Revoked
+            revoked && !revocationProcessed -> PendingRevocation
+            closedAt != null || deletedAt != null || revoked -> Closed
+            else -> Open
+        }
+    }
+}
+
+/** One place submission on the moderation screen. */
 data class ManageSubmissionUi(
     val id: Long,
     /** The source origin, e.g. `user` or `square`. */
@@ -166,7 +228,68 @@ data class ManageSubmissionUi(
     val createdAt: String,
     /** The review issue's URL, or null while no ticket has been created. */
     val ticketUrl: String? = null,
+    val status: ManageSubmissionStatus = ManageSubmissionStatus.Open,
+    val externalId: String = "",
+    val extraFields: Map<String, String> = emptyMap(),
+    val updatedAt: String? = null,
+    val closedAt: String? = null,
+    val submittedBy: Long? = null,
+    val revocationProcessed: Boolean = false,
+    val osmId: String? = null,
 )
+
+/** Maps an API submission into the moderation screen's display model. */
+fun PlaceSubmission.toManageSubmissionUi(): ManageSubmissionUi = ManageSubmissionUi(
+    id = id,
+    origin = origin,
+    name = name,
+    category = category,
+    lat = lat,
+    lon = lon,
+    createdAt = createdAt,
+    ticketUrl = ticketUrl,
+    status = ManageSubmissionStatus.fromSubmission(
+        closedAt = closedAt,
+        revoked = revoked,
+        revocationProcessed = revocationProcessed,
+        deletedAt = deletedAt,
+        ticketUrl = ticketUrl,
+    ),
+    externalId = externalId,
+    extraFields = extraFields.mapValues { (_, value) ->
+        (value as? JsonPrimitive)?.content ?: value.toString()
+    },
+    updatedAt = updatedAt,
+    closedAt = closedAt,
+    submittedBy = submittedBy,
+    revocationProcessed = revocationProcessed,
+    osmId = osmId,
+)
+
+/** The server-side revoked filter for a status option, when one applies. */
+internal fun ManageSubmissionStatus?.apiRevokedFilter(): Boolean? = when (this) {
+    ManageSubmissionStatus.Open -> false
+    ManageSubmissionStatus.PendingRevocation, ManageSubmissionStatus.Revoked -> true
+    ManageSubmissionStatus.Closed, null -> null
+}
+
+/**
+ * Loads the manage-submissions list for [filters]: source, date, area and the
+ * statuses the API can narrow by revoked state go to the server, then the
+ * remaining status distinction is applied to the returned rows.
+ */
+suspend fun Api.loadManageSubmissions(
+    filters: ManageSubmissionFilters,
+): List<ManageSubmissionUi> = getPlaceSubmissions(
+    source = filters.origin,
+    days = filters.date.days,
+    areaIds = filters.areaIds,
+    revoked = filters.status.apiRevokedFilter(),
+).asSequence()
+    .filter { it.deletedAt == null }
+    .map { it.toManageSubmissionUi() }
+    .filter { filters.status == null || it.status == filters.status }
+    .toList()
 
 /** The manage-submissions screen's strings, so the screen stays resource-free. */
 data class ManageSubmissionsLabels(
@@ -177,10 +300,13 @@ data class ManageSubmissionsLabels(
     val date: (String) -> String,
     /** The action that opens a submission's review ticket. */
     val viewTicket: String,
+    /** The action that opens a submission's details screen. */
+    val edit: String,
     val filterTitle: String,
     val filterDate: String,
     val filterArea: String,
     val filterOrigin: String,
+    val filterStatus: String,
     val filterOff: String,
     val filterOneDay: String,
     val filterSevenDays: String,
@@ -193,6 +319,16 @@ data class ManageSubmissionsLabels(
     /** The accessible label for removing a selected area chip. */
     val removeArea: (String) -> String,
     val earth: String,
+    val statusOpen: String,
+    val statusClosed: String,
+    val statusPendingRevocation: String,
+    val statusRevoked: String,
+    val editOsmId: String = "Edit OSM ID",
+    val viewOnOsm: String = "View on OSM",
+    val save: String = "Save",
+    val cancel: String = "Cancel",
+    val errorTitle: String = "Error",
+    val ok: String = "OK",
 )
 
 /**
@@ -204,8 +340,9 @@ data class ManageSubmissionsLabels(
  * The host renders three independent filters in its top action bar — a date
  * lookback (1, 7 or 30 days), any number of areas, and one origin, all off by
  * default — through [ManageSubmissionsFilterActions], sharing
- * [ManageSubmissionsFilterState] with this screen. The filtered list feeds both
- * the cards and the map.
+ * [ManageSubmissionsFilterState] with this screen. [load] receives the active
+ * filters so the host can ask the API for just the matching submissions, and
+ * the returned list feeds both the cards and the map.
  *
  * Below [MANAGE_SUBMISSIONS_WIDE_LAYOUT_WIDTH] the cards sit in one column,
  * each with a map banner; above it the screen splits into a card rail beside
@@ -225,7 +362,7 @@ data class ManageSubmissionsLabels(
 @Composable
 fun ManageSubmissionsScreen(
     labels: ManageSubmissionsLabels,
-    load: suspend () -> List<ManageSubmissionUi>,
+    load: suspend (ManageSubmissionFilters) -> List<ManageSubmissionUi>,
     modifier: Modifier = Modifier,
     filterState: ManageSubmissionsFilterState? = null,
     map: @Composable (submission: ManageSubmissionUi, modifier: Modifier) -> Unit = { _, _ -> },
@@ -237,7 +374,7 @@ fun ManageSubmissionsScreen(
         onDeselect: () -> Unit,
         modifier: Modifier,
     ) -> Unit = { _, _, _, _, _, _ -> },
-    onOpenTicket: (String) -> Unit = {},
+    onOpenSubmission: (ManageSubmissionUi) -> Unit = {},
 ) {
     val state = filterState ?: rememberManageSubmissionsFilterState()
     var loaded by remember { mutableStateOf(false) }
@@ -246,12 +383,12 @@ fun ManageSubmissionsScreen(
     var submissions by remember { mutableStateOf<List<ManageSubmissionUi>>(emptyList()) }
     var selectedId by remember { mutableStateOf<Long?>(null) }
 
-    LaunchedEffect(reloadKey) {
+    LaunchedEffect(reloadKey, state.filters) {
         failed = false
         loaded = false
         selectedId = null
         try {
-            submissions = load()
+            submissions = load(state.filters)
         } catch (t: Throwable) {
             t.rethrowIfCancellation()
             failed = true
@@ -259,14 +396,6 @@ fun ManageSubmissionsScreen(
             loaded = true
         }
     }
-
-    val filters = state.filters
-    val areas = state.areas
-    val filtered = remember(submissions, areas, filters) {
-        filterManageSubmissions(submissions, areas, filters, Clock.System.now())
-    }
-
-    LaunchedEffect(filters) { selectedId = null }
 
     Box(modifier = modifier.fillMaxSize()) {
         when {
@@ -287,12 +416,12 @@ fun ManageSubmissionsScreen(
                     // Remembered outside the branches, so dragging a window across
                     // the breakpoint keeps the list's scroll position.
                     val listState = rememberLazyListState()
-                    val selected = filtered.firstOrNull { it.id == selectedId }
-                    val paneSubmissions = selected?.let { listOf(it) } ?: filtered
+                    val selected = submissions.firstOrNull { it.id == selectedId }
+                    val paneSubmissions = selected?.let { listOf(it) } ?: submissions
 
                     LaunchedEffect(selected?.id) {
                         val id = selected?.id ?: return@LaunchedEffect
-                        val index = filtered.indexOfFirst { it.id == id }
+                        val index = submissions.indexOfFirst { it.id == id }
                         if (index < 0) return@LaunchedEffect
                         if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
                             listState.animateScrollToItem(index)
@@ -306,7 +435,7 @@ fun ManageSubmissionsScreen(
                                     .width(MANAGE_SUBMISSIONS_LIST_PANE_WIDTH)
                                     .fillMaxHeight(),
                             ) {
-                                if (filtered.isEmpty()) {
+                                if (submissions.isEmpty()) {
                                     ManageSubmissionsStateMessage(
                                         icon = "storefront",
                                         text = labels.empty,
@@ -314,14 +443,14 @@ fun ManageSubmissionsScreen(
                                     )
                                 } else {
                                     ManageSubmissionsList(
-                                        submissions = filtered,
+                                        submissions = submissions,
                                         labels = labels,
                                         listState = listState,
                                         showMaps = false,
                                         selectedId = selected?.id,
                                         onSelect = { selectedId = it },
                                         map = map,
-                                        onOpenTicket = onOpenTicket,
+                                        onOpenSubmission = onOpenSubmission,
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 }
@@ -330,7 +459,7 @@ fun ManageSubmissionsScreen(
                             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
                                 overviewMap(
                                     paneSubmissions,
-                                    filtered,
+                                    submissions,
                                     selected?.id,
                                     { selectedId = it },
                                     { selectedId = null },
@@ -346,7 +475,7 @@ fun ManageSubmissionsScreen(
                                 .fillMaxWidth()
                                 .fillMaxHeight(),
                         ) {
-                            if (filtered.isEmpty()) {
+                            if (submissions.isEmpty()) {
                                 ManageSubmissionsStateMessage(
                                     icon = "storefront",
                                     text = labels.empty,
@@ -354,14 +483,14 @@ fun ManageSubmissionsScreen(
                                 )
                             } else {
                                 ManageSubmissionsList(
-                                    submissions = filtered,
+                                    submissions = submissions,
                                     labels = labels,
                                     listState = listState,
                                     showMaps = true,
                                     selectedId = null,
                                     onSelect = null,
                                     map = map,
-                                    onOpenTicket = onOpenTicket,
+                                    onOpenSubmission = onOpenSubmission,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -382,7 +511,8 @@ fun ManageSubmissionsFilterActions(
     val filters = state.filters
     val active = filters.date != ManageSubmissionDateFilter.Off ||
         filters.areaIds.isNotEmpty() ||
-        filters.origin != null
+        filters.origin != null ||
+        filters.status != null
 
     IconButton(
         onClick = { dialogOpen = true },
@@ -468,6 +598,27 @@ private fun ManageSubmissionsFilterDialog(
                         onClick = { state.filters = state.filters.copy(origin = origin) },
                         modifier = Modifier.testTag(
                             MANAGE_SUBMISSIONS_ORIGIN_OPTION_TAG_PREFIX + origin,
+                        ),
+                    )
+                }
+
+                HorizontalDivider(modifier = Modifier.padding(vertical = 8.dp))
+                FilterSectionHeader(labels.filterStatus)
+                FilterRadioRow(
+                    label = labels.filterOff,
+                    selected = filters.status == null,
+                    onClick = { state.filters = state.filters.copy(status = null) },
+                    modifier = Modifier.testTag(
+                        MANAGE_SUBMISSIONS_STATUS_OPTION_TAG_PREFIX + "off",
+                    ),
+                )
+                ManageSubmissionStatus.entries.forEach { status ->
+                    FilterRadioRow(
+                        label = manageSubmissionStatusLabel(status, labels),
+                        selected = filters.status == status,
+                        onClick = { state.filters = state.filters.copy(status = status) },
+                        modifier = Modifier.testTag(
+                            MANAGE_SUBMISSIONS_STATUS_OPTION_TAG_PREFIX + status.name,
                         ),
                     )
                 }
@@ -670,6 +821,7 @@ fun manageSubmissionsActionBarTitle(
         if (filters.date != ManageSubmissionDateFilter.Off) {
             add(dateFilterOptionLabel(labels, filters.date))
         }
+        filters.status?.let { add(manageSubmissionStatusLabel(it, labels)) }
         filters.origin?.let { add(it) }
         if (filters.areaIds.isNotEmpty()) {
             state.areas
@@ -690,41 +842,6 @@ private fun dateFilterOptionLabel(
     ManageSubmissionDateFilter.ThirtyDays -> labels.filterThirtyDays
 }
 
-/**
- * Applies the action-bar filters to [submissions]. A date filter keeps rows
- * created within the selected lookback window, an area filter keeps rows inside
- * any selected area, and an origin filter keeps only the selected source.
- */
-internal fun filterManageSubmissions(
-    submissions: List<ManageSubmissionUi>,
-    areas: List<ManageSubmissionAreaUi>,
-    filters: ManageSubmissionFilters,
-    now: Instant = Clock.System.now(),
-): List<ManageSubmissionUi> {
-    val cutoff = filters.date.days?.let { now - it.days }
-    val selectedAreas = if (filters.areaIds.isEmpty()) {
-        emptyList()
-    } else {
-        areas.filter { it.id in filters.areaIds }
-    }
-
-    return submissions.filter { submission ->
-        if (cutoff != null) {
-            val createdAt = submission.createdAt.toInstantOrNull()
-            if (createdAt == null || createdAt < cutoff) return@filter false
-        }
-        if (filters.areaIds.isNotEmpty() &&
-            selectedAreas.none { it.geometry.contains(submission.lat, submission.lon) }
-        ) {
-            return@filter false
-        }
-        if (filters.origin != null && submission.origin != filters.origin) {
-            return@filter false
-        }
-        true
-    }
-}
-
 /** The cards themselves, shared by the single-column and the rail layouts. */
 @Composable
 private fun ManageSubmissionsList(
@@ -735,7 +852,7 @@ private fun ManageSubmissionsList(
     selectedId: Long?,
     onSelect: ((Long) -> Unit)?,
     map: @Composable (submission: ManageSubmissionUi, modifier: Modifier) -> Unit,
-    onOpenTicket: (String) -> Unit,
+    onOpenSubmission: (ManageSubmissionUi) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -757,7 +874,7 @@ private fun ManageSubmissionsList(
                 showMap = showMaps,
                 onClick = onSelect?.let { select -> { select(submission.id) } },
                 map = map,
-                onOpenTicket = onOpenTicket,
+                onOpenSubmission = onOpenSubmission,
             )
         }
     }
@@ -772,7 +889,7 @@ private fun ManageSubmissionCard(
     /** Selects the card in the wide layout's map pane, or null on narrow windows. */
     onClick: (() -> Unit)?,
     map: @Composable (submission: ManageSubmissionUi, modifier: Modifier) -> Unit,
-    onOpenTicket: (String) -> Unit,
+    onOpenSubmission: (ManageSubmissionUi) -> Unit,
 ) {
     SubmissionCardShell(
         selected = selected,
@@ -791,20 +908,12 @@ private fun ManageSubmissionCard(
             }
         }
 
-        // One list-item row, like a my-events card: the name and meta line on
-        // the start, the optional ticket action on the end.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    start = 16.dp,
-                    top = 12.dp,
-                    end = if (submission.ticketUrl != null) 4.dp else 16.dp,
-                    bottom = 12.dp,
-                ),
+                .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 4.dp),
         ) {
-            Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(end = 12.dp)) {
                 Text(
                     text = submission.name,
                     style = MaterialTheme.typography.titleMedium,
@@ -821,19 +930,68 @@ private fun ManageSubmissionCard(
                     )
                 }
             }
-            submission.ticketUrl?.let { ticketUrl ->
+            // Status chips and the edit action share their own row at the
+            // bottom instead of competing with the name and meta for width.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+            ) {
+                ManageSubmissionStatusPill(status = submission.status, labels = labels)
+                Spacer(Modifier.weight(1f))
                 IconButton(
-                    onClick = { onOpenTicket(ticketUrl) },
-                    modifier = Modifier.testTag(MANAGE_SUBMISSIONS_TICKET_TAG_PREFIX + submission.id),
+                    onClick = { onOpenSubmission(submission) },
+                    modifier = Modifier.testTag(MANAGE_SUBMISSIONS_EDIT_TAG_PREFIX + submission.id),
                 ) {
                     MaterialSymbol(
-                        glyph = "open_in_new",
-                        contentDescription = labels.viewTicket,
+                        glyph = "edit",
+                        contentDescription = labels.edit,
                     )
                 }
             }
         }
     }
+}
+
+/** The review state as a colour-coded pill. */
+@Composable
+internal fun ManageSubmissionStatusPill(
+    status: ManageSubmissionStatus,
+    labels: ManageSubmissionsLabels,
+    modifier: Modifier = Modifier,
+) {
+    val container = when (status) {
+        ManageSubmissionStatus.Open -> Color(0xFFD7F5DD)
+        ManageSubmissionStatus.Closed, ManageSubmissionStatus.Revoked -> Color(0xFFFFDAD6)
+        ManageSubmissionStatus.PendingRevocation -> Color(0xFFFFE9A8)
+    }
+    val content = when (status) {
+        ManageSubmissionStatus.Open -> Color(0xFF0F5223)
+        ManageSubmissionStatus.Closed, ManageSubmissionStatus.Revoked -> Color(0xFF93000A)
+        ManageSubmissionStatus.PendingRevocation -> Color(0xFF5B4300)
+    }
+
+    Surface(
+        color = container,
+        contentColor = content,
+        shape = RoundedCornerShape(percent = 50),
+        modifier = modifier,
+    ) {
+        Text(
+            text = manageSubmissionStatusLabel(status, labels),
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+private fun manageSubmissionStatusLabel(
+    status: ManageSubmissionStatus,
+    labels: ManageSubmissionsLabels,
+): String = when (status) {
+    ManageSubmissionStatus.Open -> labels.statusOpen
+    ManageSubmissionStatus.Closed -> labels.statusClosed
+    ManageSubmissionStatus.PendingRevocation -> labels.statusPendingRevocation
+    ManageSubmissionStatus.Revoked -> labels.statusRevoked
 }
 
 /** The category, source origin and submission date shown under a card's name. */

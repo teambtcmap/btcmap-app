@@ -1,6 +1,7 @@
 package org.btcmap.api
 
 import io.ktor.http.HttpMethod
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -27,27 +28,57 @@ data class PlaceSubmission(
     val extraFields: JsonObject,
     val ticketUrl: String?,
     val revoked: Boolean,
+    val revocationProcessed: Boolean,
     val submittedBy: Long?,
     val createdAt: String,
     val updatedAt: String,
     val closedAt: String?,
     val deletedAt: String?,
+    val osmId: String? = null,
 )
 
 /**
- * Lists every open, non-revoked place submission, newest updated first, across
- * all origins. The moderation screen reads this public endpoint; [source]
- * optionally narrows it to one origin such as `user`.
+ * Lists place submissions across all review states, newest updated first. The
+ * public endpoint filters server-side: [source] narrows the list to one origin
+ * such as `user`, [days] keeps submissions created within that many days,
+ * [areaIds] keeps submissions inside any of the areas, and [revoked] filters by
+ * revocation state.
  */
-suspend fun Api.getOpenPlaceSubmissions(source: String? = null): List<PlaceSubmission> {
+suspend fun Api.getPlaceSubmissions(
+    source: String? = null,
+    days: Int? = null,
+    areaIds: Collection<Long> = emptyList(),
+    revoked: Boolean? = null,
+): List<PlaceSubmission> {
     val url = buildUrl("v4", "place-submissions") {
         source?.takeIf { it.isNotBlank() }?.let { parameters.append("source", it) }
+        days?.let { parameters.append("days", it.toString()) }
+        revoked?.let { parameters.append("revoked", it.toString()) }
+        if (areaIds.isNotEmpty()) {
+            parameters.append("areas", areaIds.sorted().joinToString(","))
+        }
     }
 
     return call(HttpMethod.Get, url) { body ->
         body.toJsonArray().map { it.toPlaceSubmission() }
     }
 }
+
+/**
+ * Lists open, non-revoked place submissions, newest updated first, across all
+ * origins. Revoked rows are excluded by the endpoint; closed and soft-deleted
+ * rows are dropped here because the endpoint has no open-state filter.
+ */
+suspend fun Api.getOpenPlaceSubmissions(
+    source: String? = null,
+    days: Int? = null,
+    areaIds: Collection<Long> = emptyList(),
+): List<PlaceSubmission> = getPlaceSubmissions(
+    source = source,
+    days = days,
+    areaIds = areaIds,
+    revoked = false,
+).filter { it.closedAt == null && it.deletedAt == null }
 
 /**
  * Lists every non-deleted place submission created by the authenticated user,
@@ -72,12 +103,42 @@ private fun JsonObject.toPlaceSubmission(): PlaceSubmission = PlaceSubmission(
     extraFields = objectOrNull("extra_fields") ?: JsonObject(emptyMap()),
     ticketUrl = nonBlankStringOrNull("ticket_url"),
     revoked = boolean("revoked"),
+    revocationProcessed = booleanOrNull("revocation_processed") ?: false,
     submittedBy = longOrNull("submitted_by"),
     createdAt = string("created_at"),
     updatedAt = string("updated_at"),
     closedAt = nonBlankStringOrNull("closed_at"),
     deletedAt = nonBlankStringOrNull("deleted_at"),
+    osmId = nonBlankStringOrNull("osm_id"),
 )
+
+/**
+ * Partially updates a place submission (`PATCH /v4/place-submissions/{id}`).
+ * Only the fields passed are sent: [revocationProcessed] sets the revocation
+ * flag, while [osmId] sets a linked OSM element and [clearOsmId] sends an
+ * explicit null to clear it. Restricted to admins and roots; returns the
+ * updated submission.
+ */
+suspend fun Api.updatePlaceSubmission(
+    id: Long,
+    revocationProcessed: Boolean? = null,
+    osmId: String? = null,
+    clearOsmId: Boolean = false,
+): PlaceSubmission {
+    val url = buildUrl("v4", "place-submissions", "$id")
+
+    val req = buildJsonObject {
+        revocationProcessed?.let { put("revocation_processed", it) }
+        when {
+            clearOsmId -> put("osm_id", JsonNull)
+            osmId != null -> put("osm_id", osmId)
+        }
+    }
+
+    return call(HttpMethod.Patch, url, body = req) { body ->
+        body.toJsonObject().toPlaceSubmission()
+    }
+}
 
 suspend fun Api.submitPlace(
     lat: Double,

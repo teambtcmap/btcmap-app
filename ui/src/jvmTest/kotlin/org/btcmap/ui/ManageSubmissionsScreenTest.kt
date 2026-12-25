@@ -21,7 +21,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
-import kotlin.time.Instant
 import org.btcmap.db.table.area.AreaGeometry
 
 /**
@@ -37,10 +36,12 @@ class ManageSubmissionsScreenTest {
         retry = "Retry",
         date = { "date:$it" },
         viewTicket = "View ticket",
+        edit = "Edit",
         filterTitle = "Filters",
         filterDate = "Date",
         filterArea = "Area",
         filterOrigin = "Origin",
+        filterStatus = "Status",
         filterOff = "Off",
         filterOneDay = "1 day",
         filterSevenDays = "7 days",
@@ -52,6 +53,10 @@ class ManageSubmissionsScreenTest {
         add = "Add",
         removeArea = { "Remove $it" },
         earth = "Earth",
+        statusOpen = "Open",
+        statusClosed = "Closed",
+        statusPendingRevocation = "Pending revocation",
+        statusRevoked = "Revoked",
     )
 
     private fun submission(
@@ -63,6 +68,7 @@ class ManageSubmissionsScreenTest {
         createdAt: String = "2026-08-25T02:25:35.917Z",
         lat: Double = 18.2649,
         lon: Double = 98.5013,
+        status: ManageSubmissionStatus = ManageSubmissionStatus.Open,
     ) = ManageSubmissionUi(
         id = id,
         origin = origin,
@@ -72,6 +78,7 @@ class ManageSubmissionsScreenTest {
         lon = lon,
         createdAt = createdAt,
         ticketUrl = ticketUrl,
+        status = status,
     )
 
     @OptIn(ExperimentalTestApi::class)
@@ -82,7 +89,7 @@ class ManageSubmissionsScreenTest {
                 AppTheme {
                     ManageSubmissionsScreen(
                         labels = labels,
-                        load = {
+                        load = { _ ->
                             listOf(
                                 submission(1, "Satoshi Cafe", origin = "square", category = "cafe"),
                                 submission(2, "Barber Shop", origin = "user", category = "beauty_and_barber_shops"),
@@ -105,26 +112,109 @@ class ManageSubmissionsScreenTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun viewTicket_opensTheTicketUrl() {
-        val ticketUrl = "https://gitea.btcmap.org/teambtcmap/btcmap-data/issues/24272"
-        val withTicket = submission(1, "Satoshi Cafe", ticketUrl = ticketUrl)
-        var opened: String? = null
+    fun showsSubmissionStatusPillOnEachRow() {
         runComposeUiTest {
             setContent {
                 AppTheme {
                     ManageSubmissionsScreen(
                         labels = labels,
-                        load = { listOf(withTicket) },
-                        onOpenTicket = { opened = it },
+                        load = { _ ->
+                            listOf(
+                                submission(1, "Open Cafe", status = ManageSubmissionStatus.Open),
+                                submission(2, "Closed Cafe", status = ManageSubmissionStatus.Closed),
+                                submission(
+                                    3,
+                                    "Pending Cafe",
+                                    status = ManageSubmissionStatus.PendingRevocation,
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("Pending Cafe").fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithText("Open").assertIsDisplayed()
+            onNodeWithText("Closed").assertIsDisplayed()
+            onNodeWithText("Pending revocation").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun statusDerivation_coversOpenClosedAndPendingRevocation() {
+        assertEquals(
+            ManageSubmissionStatus.Open,
+            ManageSubmissionStatus.fromSubmission(
+                closedAt = null,
+                deletedAt = null,
+                revoked = false,
+                revocationProcessed = false,
+            ),
+        )
+        assertEquals(
+            ManageSubmissionStatus.Revoked,
+            ManageSubmissionStatus.fromSubmission(
+                closedAt = null,
+                deletedAt = null,
+                revoked = true,
+                revocationProcessed = false,
+                ticketUrl = null,
+            ),
+        )
+        assertEquals(
+            ManageSubmissionStatus.PendingRevocation,
+            ManageSubmissionStatus.fromSubmission(
+                closedAt = null,
+                deletedAt = null,
+                revoked = true,
+                revocationProcessed = false,
+                ticketUrl = "https://gitea.btcmap.org/teambtcmap/btcmap-data/issues/1",
+            ),
+        )
+        assertEquals(
+            ManageSubmissionStatus.Closed,
+            ManageSubmissionStatus.fromSubmission(
+                closedAt = "2026-08-21T02:25:35.917Z",
+                deletedAt = null,
+                revoked = false,
+                revocationProcessed = false,
+            ),
+        )
+        assertEquals(
+            ManageSubmissionStatus.Closed,
+            ManageSubmissionStatus.fromSubmission(
+                closedAt = null,
+                deletedAt = null,
+                revoked = true,
+                revocationProcessed = true,
+                ticketUrl = "https://gitea.btcmap.org/teambtcmap/btcmap-data/issues/1",
+            ),
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun edit_opensTheSubmissionDetails() {
+        val ticketUrl = "https://gitea.btcmap.org/teambtcmap/btcmap-data/issues/24272"
+        val withTicket = submission(1, "Satoshi Cafe", ticketUrl = ticketUrl)
+        var opened: ManageSubmissionUi? = null
+        runComposeUiTest {
+            setContent {
+                AppTheme {
+                    ManageSubmissionsScreen(
+                        labels = labels,
+                        load = { _ -> listOf(withTicket) },
+                        onOpenSubmission = { opened = it },
                     )
                 }
             }
             waitUntil(timeoutMillis = 5_000) {
                 onAllNodesWithText("Satoshi Cafe").fetchSemanticsNodes().isNotEmpty()
             }
-            onNodeWithTag(MANAGE_SUBMISSIONS_TICKET_TAG_PREFIX + withTicket.id).performClick()
+            onNodeWithTag(MANAGE_SUBMISSIONS_EDIT_TAG_PREFIX + withTicket.id).performClick()
         }
-        assertEquals(ticketUrl, opened)
+        assertEquals(withTicket, opened)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -141,12 +231,20 @@ class ManageSubmissionsScreenTest {
             "Old Cafe",
             createdAt = (now - 10.days).toString(),
         )
+        var requestedDate = ManageSubmissionDateFilter.Off
         runComposeUiTest {
             setContent {
                 AppTheme {
                     FilterableManageSubmissions(
                         labels = labels,
-                        load = { listOf(recent, old) },
+                        load = { filters ->
+                            requestedDate = filters.date
+                            if (filters.date == ManageSubmissionDateFilter.OneDay) {
+                                listOf(recent)
+                            } else {
+                                listOf(recent, old)
+                            }
+                        },
                     )
                 }
             }
@@ -164,6 +262,7 @@ class ManageSubmissionsScreenTest {
             }
             onNodeWithText("Recent Cafe").assertIsDisplayed()
         }
+        assertEquals(ManageSubmissionDateFilter.OneDay, requestedDate)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -171,12 +270,20 @@ class ManageSubmissionsScreenTest {
     fun originFilter_showsOnlyTheChosenOriginAndCanBeCleared() {
         val userSubmission = submission(1, "User Cafe", origin = "user")
         val squareSubmission = submission(2, "Square Cafe", origin = "square")
+        var requestedOrigin: String? = null
         runComposeUiTest {
             setContent {
                 AppTheme {
                     FilterableManageSubmissions(
                         labels = labels,
-                        load = { listOf(userSubmission, squareSubmission) },
+                        load = { filters ->
+                            requestedOrigin = filters.origin
+                            if (filters.origin == "square") {
+                                listOf(squareSubmission)
+                            } else {
+                                listOf(userSubmission, squareSubmission)
+                            }
+                        },
                     )
                 }
             }
@@ -191,6 +298,7 @@ class ManageSubmissionsScreenTest {
                 onAllNodesWithText("User Cafe").fetchSemanticsNodes().isEmpty()
             }
             onNodeWithText("Square Cafe").assertIsDisplayed()
+            assertEquals("square", requestedOrigin)
 
             onNodeWithTag(MANAGE_SUBMISSIONS_FILTER_TAG).performClick()
             onNodeWithTag(MANAGE_SUBMISSIONS_ORIGIN_OPTION_TAG_PREFIX + "off")
@@ -199,6 +307,53 @@ class ManageSubmissionsScreenTest {
             waitUntil(timeoutMillis = 5_000) {
                 onAllNodesWithText("User Cafe").fetchSemanticsNodes().isNotEmpty()
             }
+            assertEquals(null, requestedOrigin)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun statusFilter_showsOnlyTheChosenStatusAndCanBeCleared() {
+        val open = submission(1, "Open Cafe", status = ManageSubmissionStatus.Open)
+        val revoked = submission(2, "Revoked Cafe", status = ManageSubmissionStatus.Revoked)
+        var requestedStatus: ManageSubmissionStatus? = null
+        runComposeUiTest {
+            setContent {
+                AppTheme {
+                    FilterableManageSubmissions(
+                        labels = labels,
+                        load = { filters ->
+                            requestedStatus = filters.status
+                            listOf(open, revoked).filter {
+                                filters.status == null || it.status == filters.status
+                            }
+                        },
+                    )
+                }
+            }
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("Revoked Cafe").fetchSemanticsNodes().isNotEmpty()
+            }
+            onNodeWithTag(MANAGE_SUBMISSIONS_FILTER_TAG).performClick()
+            onNodeWithTag(
+                MANAGE_SUBMISSIONS_STATUS_OPTION_TAG_PREFIX +
+                    ManageSubmissionStatus.Revoked.name,
+            ).performClick()
+            onNodeWithText("Done").performClick()
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("Open Cafe").fetchSemanticsNodes().isEmpty()
+            }
+            onNodeWithText("Revoked Cafe").assertIsDisplayed()
+            assertEquals(ManageSubmissionStatus.Revoked, requestedStatus)
+
+            onNodeWithTag(MANAGE_SUBMISSIONS_FILTER_TAG).performClick()
+            onNodeWithTag(MANAGE_SUBMISSIONS_STATUS_OPTION_TAG_PREFIX + "off")
+                .performClick()
+            onNodeWithText("Done").performClick()
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("Open Cafe").fetchSemanticsNodes().isNotEmpty()
+            }
+            assertEquals(null, requestedStatus)
         }
     }
 
@@ -214,12 +369,16 @@ class ManageSubmissionsScreenTest {
                 """{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}""",
             ),
         )
+        var requestedAreaIds = emptySet<Long>()
         runComposeUiTest {
             setContent {
                 AppTheme {
                     FilterableManageSubmissions(
                         labels = labels,
-                        load = { listOf(inside, outside) },
+                        load = { filters ->
+                            requestedAreaIds = filters.areaIds
+                            if (area.id in filters.areaIds) listOf(inside) else listOf(inside, outside)
+                        },
                         loadAreas = { listOf(area) },
                     )
                 }
@@ -239,6 +398,7 @@ class ManageSubmissionsScreenTest {
             }
             onNodeWithText("Inside Cafe").assertIsDisplayed()
         }
+        assertEquals(setOf(area.id), requestedAreaIds)
     }
 
     @Test
@@ -252,7 +412,7 @@ class ManageSubmissionsScreenTest {
             ),
         )
         assertEquals(
-            "Manage submissions",
+            "Manage submissions (30 days)",
             manageSubmissionsActionBarTitle("Manage submissions", labels, state),
         )
 
@@ -267,92 +427,73 @@ class ManageSubmissionsScreenTest {
             "Manage submissions (1 day, square, France)",
             manageSubmissionsActionBarTitle("Manage submissions", labels, state),
         )
+
+        state.filters = state.filters.copy(status = ManageSubmissionStatus.PendingRevocation)
+        assertEquals(
+            "Manage submissions (1 day, Pending revocation, square, France)",
+            manageSubmissionsActionBarTitle("Manage submissions", labels, state),
+        )
+
+        state.filters = ManageSubmissionFilters(date = ManageSubmissionDateFilter.Off)
+        assertEquals(
+            "Manage submissions",
+            manageSubmissionsActionBarTitle("Manage submissions", labels, state),
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun persistedFilters_arePassedToTheFirstLoad() {
+        val filters = ManageSubmissionFilters(
+            date = ManageSubmissionDateFilter.SevenDays,
+            areaIds = setOf(42L),
+            origin = "square",
+        )
+        var requested: ManageSubmissionFilters? = null
+        runComposeUiTest {
+            setContent {
+                AppTheme {
+                    FilterableManageSubmissions(
+                        labels = labels,
+                        load = { active ->
+                            requested = active
+                            emptyList()
+                        },
+                        initial = filters,
+                    )
+                }
+            }
+            waitUntil(timeoutMillis = 5_000) { requested != null }
+        }
+        assertEquals(filters, requested)
     }
 
     @Test
-    fun filterManageSubmissions_combinesAllThreeFilters() {
-        val now = Instant.parse("2026-12-25T12:00:00Z")
-        val areaOne = ManageSubmissionAreaUi(
-            id = 1L,
-            name = "Area One",
-            geometry = AreaGeometry.parse(
-                """{"type":"Polygon","coordinates":[[[0,0],[10,0],[10,10],[0,10],[0,0]]]}""",
-            ),
-        )
-        val areaTwo = ManageSubmissionAreaUi(
-            id = 2L,
-            name = "Area Two",
-            geometry = AreaGeometry.parse(
-                """{"type":"Polygon","coordinates":[[[20,20],[30,20],[30,30],[20,30],[20,20]]]}""",
-            ),
-        )
-        val inOne = submission(1, "One", origin = "square", createdAt = now.toString()).copy(
-            lat = 5.0,
-            lon = 5.0,
-        )
-        val inTwo = submission(2, "Two", origin = "user", createdAt = now.toString()).copy(
-            lat = 25.0,
-            lon = 25.0,
-        )
-        val old = submission(
-            3,
-            "Old",
+    fun apiRevokedFilter_narrowsTheStatusesTheServerCanDistinguish() {
+        assertEquals(false, ManageSubmissionStatus.Open.apiRevokedFilter())
+        assertEquals(true, ManageSubmissionStatus.PendingRevocation.apiRevokedFilter())
+        assertEquals(true, ManageSubmissionStatus.Revoked.apiRevokedFilter())
+        assertEquals(null, ManageSubmissionStatus.Closed.apiRevokedFilter())
+        assertEquals(null, (null as ManageSubmissionStatus?).apiRevokedFilter())
+    }
+
+    @Test
+    fun filterState_reportsChangesAndStartsFromInitial() {
+        val initial = ManageSubmissionFilters(
+            date = ManageSubmissionDateFilter.SevenDays,
+            areaIds = setOf(1L),
             origin = "square",
-            createdAt = (now - 20.days).toString(),
-        ).copy(lat = 5.0, lon = 5.0)
-        val otherOrigin = submission(
-            4,
-            "Other",
-            origin = "btcmap-website",
-            createdAt = now.toString(),
-        ).copy(lat = 5.0, lon = 5.0)
+        )
+        val reported = mutableListOf<ManageSubmissionFilters>()
+        val state = ManageSubmissionsFilterState(initial) { reported += it }
 
-        val all = listOf(inOne, inTwo, old, otherOrigin)
-        val areas = listOf(areaOne, areaTwo)
+        assertEquals(initial, state.filters)
+        state.filters = initial
+        assertTrue(reported.isEmpty())
 
-        assertEquals(
-            all,
-            filterManageSubmissions(
-                all,
-                areas,
-                ManageSubmissionFilters(
-                    date = ManageSubmissionDateFilter.ThirtyDays,
-                    areaIds = setOf(1L, 2L),
-                ),
-                now = now,
-            ),
-        )
-        assertEquals(
-            listOf(inTwo),
-            filterManageSubmissions(
-                all,
-                areas,
-                ManageSubmissionFilters(areaIds = setOf(2L)),
-                now = now,
-            ),
-        )
-        assertEquals(
-            listOf(inOne, old),
-            filterManageSubmissions(
-                all,
-                areas,
-                ManageSubmissionFilters(origin = "square"),
-                now = now,
-            ),
-        )
-        assertEquals(
-            listOf(inOne),
-            filterManageSubmissions(
-                all,
-                areas,
-                ManageSubmissionFilters(
-                    date = ManageSubmissionDateFilter.SevenDays,
-                    areaIds = setOf(1L),
-                    origin = "square",
-                ),
-                now = now,
-            ),
-        )
+        val next = initial.copy(areaIds = setOf(1L, 2L))
+        state.filters = next
+        assertEquals(listOf(next), reported)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -366,7 +507,7 @@ class ManageSubmissionsScreenTest {
                     Box(Modifier.requiredSize(400.dp, 800.dp)) {
                         ManageSubmissionsScreen(
                             labels = labels,
-                            load = { listOf(submission(1, "Satoshi Cafe")) },
+                            load = { _ -> listOf(submission(1, "Satoshi Cafe")) },
                             map = { _, _ -> banners++ },
                             overviewMap = { _, _, _, _, _, _ -> paneRendered = true },
                         )
@@ -397,7 +538,7 @@ class ManageSubmissionsScreenTest {
                     Box(Modifier.requiredSize(1200.dp, 800.dp)) {
                         ManageSubmissionsScreen(
                             labels = labels,
-                            load = { listOf(first, second) },
+                            load = { _ -> listOf(first, second) },
                             map = { _, _ -> banners++ },
                             overviewMap = { submissions, fitSubmissions, selectedId, _, onDeselect, _ ->
                                 paneSubmissions = submissions
@@ -433,10 +574,16 @@ class ManageSubmissionsScreenTest {
     @Composable
     private fun FilterableManageSubmissions(
         labels: ManageSubmissionsLabels,
-        load: suspend () -> List<ManageSubmissionUi>,
+        load: suspend (ManageSubmissionFilters) -> List<ManageSubmissionUi>,
         loadAreas: suspend () -> List<ManageSubmissionAreaUi> = { emptyList() },
+        initial: ManageSubmissionFilters = ManageSubmissionFilters(),
+        onFiltersChange: (ManageSubmissionFilters) -> Unit = {},
     ) {
-        val state = rememberManageSubmissionsFilterState(loadAreas = loadAreas)
+        val state = rememberManageSubmissionsFilterState(
+            initial = initial,
+            onFiltersChange = onFiltersChange,
+            loadAreas = loadAreas,
+        )
         Column(modifier = Modifier.fillMaxSize()) {
             ManageSubmissionsFilterActions(state = state, labels = labels)
             Box(modifier = Modifier.weight(1f)) {
@@ -457,7 +604,7 @@ class ManageSubmissionsScreenTest {
                 AppTheme {
                     ManageSubmissionsScreen(
                         labels = labels,
-                        load = { emptyList() },
+                        load = { _ -> emptyList() },
                     )
                 }
             }
@@ -476,7 +623,7 @@ class ManageSubmissionsScreenTest {
                 AppTheme {
                     ManageSubmissionsScreen(
                         labels = labels,
-                        load = { error("offline") },
+                        load = { _ -> error("offline") },
                     )
                 }
             }

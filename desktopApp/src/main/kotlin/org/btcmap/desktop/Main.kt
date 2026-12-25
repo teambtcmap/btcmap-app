@@ -91,12 +91,12 @@ import org.btcmap.api.PublicUser
 import org.btcmap.api.getPublicUser
 import org.btcmap.api.preferredName
 import org.btcmap.api.preferredPublicUserName
-import org.btcmap.api.getOpenPlaceSubmissions
 import org.btcmap.api.getRecentPlaceImages
 import org.btcmap.api.restoreComment
 import org.btcmap.api.searchComments
 import org.btcmap.api.placeImageUrl
 import org.btcmap.api.searchUsers
+import org.btcmap.api.updatePlaceSubmission
 import org.btcmap.api.updateUser
 import org.btcmap.comment.commentDateFormatter
 import org.btcmap.comment.resolveAuthorNames
@@ -242,9 +242,13 @@ import org.btcmap.ui.ManageCommentsScreen
 import org.btcmap.ui.ManagePlaceImageUi
 import org.btcmap.ui.ManagePlaceImagesScreen
 import org.btcmap.ui.ManageSubmissionAreaUi
+import org.btcmap.ui.ManageSubmissionDetailsScreen
 import org.btcmap.ui.ManageSubmissionUi
 import org.btcmap.ui.ManageSubmissionsFilterActions
 import org.btcmap.ui.ManageSubmissionsScreen
+import org.btcmap.ui.loadManageSubmissions
+import org.btcmap.ui.toManageSubmissionUi
+import org.btcmap.ui.manageSubmissionFilters
 import org.btcmap.ui.manageSubmissionsActionBarTitle
 import org.btcmap.ui.rememberManageSubmissionsFilterState
 import org.btcmap.ui.CallerRoles
@@ -640,6 +644,9 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                     // The user record the manage-users search opened. Carried in
                     // state because the search result is not reloadable by id.
                     var selectedUser by remember { mutableStateOf<ManageUserUi?>(null) }
+                    // The submission a manage-submissions card expanded. Carried
+                    // in state because the list's API hit is not reloadable by id.
+                    var selectedSubmission by remember { mutableStateOf<ManageSubmissionUi?>(null) }
                     // The event whose sheet is open over the map. A selected
                     // event marker or search result shows this sheet instead of
                     // pushing a screen, as the map's place sheet does.
@@ -1645,6 +1652,8 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
 
                         Route.ManageSubmissions -> {
                             val filterState = rememberManageSubmissionsFilterState(
+                                initial = settings.manageSubmissionFilters,
+                                onFiltersChange = { settings.manageSubmissionFilters = it },
                                 loadAreas = {
                                     withContext(ioDispatcher) {
                                         db.area.selectAll().map { area ->
@@ -1675,20 +1684,9 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                             ) {
                                 ManageSubmissionsScreen(
                                     labels = LABELS.manageSubmissions,
-                                    load = {
+                                    load = { filters ->
                                         withContext(ioDispatcher) {
-                                            api.getOpenPlaceSubmissions().map { submission ->
-                                                ManageSubmissionUi(
-                                                    id = submission.id,
-                                                    origin = submission.origin,
-                                                    name = submission.name,
-                                                    category = submission.category,
-                                                    lat = submission.lat,
-                                                    lon = submission.lon,
-                                                    createdAt = submission.createdAt,
-                                                    ticketUrl = submission.ticketUrl,
-                                                )
-                                            }
+                                            api.loadManageSubmissions(filters)
                                         }
                                     },
                                     filterState = filterState,
@@ -1728,8 +1726,62 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                             modifier = mapModifier,
                                         )
                                     },
-                                    onOpenTicket = { openUrl(it) },
+                                    onOpenSubmission = { submission ->
+                                        selectedSubmission = submission
+                                        nav.push(Route.SubmissionDetails)
+                                    },
                                 )
+                            }
+                        }
+
+                        Route.SubmissionDetails -> {
+                            val submission = selectedSubmission
+                            if (submission == null) {
+                                LaunchedEffect(Unit) { nav.pop() }
+                            } else {
+                                val canEdit by produceState(initialValue = false) {
+                                    value = withContext(ioDispatcher) {
+                                        db.user.select()?.isAdmin() == true
+                                    }
+                                }
+                                ScreenPage(
+                                    title = submission.name,
+                                    onBack = { nav.pop() },
+                                ) {
+                                    ManageSubmissionDetailsScreen(
+                                        submission = submission,
+                                        labels = LABELS.manageSubmissions,
+                                        map = { mapModifier ->
+                                            SubmissionMiniMap(
+                                                lat = submission.lat,
+                                                lon = submission.lon,
+                                                styleUrl = HOSTED_STYLE_URL,
+                                                styleJson = styleJson,
+                                                palette = markerPalette(settings),
+                                                modifier = mapModifier,
+                                            )
+                                        },
+                                        onOpenTicket = { openUrl(it) },
+                                        canEdit = canEdit,
+                                        updateRevocationProcessed = { id, processed ->
+                                            withContext(ioDispatcher) {
+                                                api.updatePlaceSubmission(
+                                                    id = id,
+                                                    revocationProcessed = processed,
+                                                ).toManageSubmissionUi()
+                                            }
+                                        },
+                                        updateOsmId = { id, osmId ->
+                                            withContext(ioDispatcher) {
+                                                api.updatePlaceSubmission(
+                                                    id = id,
+                                                    osmId = osmId,
+                                                    clearOsmId = osmId == null,
+                                                ).toManageSubmissionUi()
+                                            }
+                                        },
+                                    )
+                                }
                             }
                         }
 
@@ -3053,7 +3105,7 @@ private fun DesktopAreaScreen(
 private const val JOIN_US_URL = "https://btcmap.org/join-us"
 
 /** The desktop app's full-window pages. */
-private enum class Route { Map, Area, AreaClaim, AreaIssues, AreaAdmin, Place, Event, EditEvent, Settings, Colors, DbStats, ImageStats, ManageUsers, UserAdmin, ManageAreas, ManageComments, ManagePlaceImages, ManageSubmissions, Account, Report, AddPlace, AddEvent, AddNote, AddComment, Boost, Infra, EventReview }
+private enum class Route { Map, Area, AreaClaim, AreaIssues, AreaAdmin, Place, Event, EditEvent, Settings, Colors, DbStats, ImageStats, ManageUsers, UserAdmin, ManageAreas, ManageComments, ManagePlaceImages, ManageSubmissions, SubmissionDetails, Account, Report, AddPlace, AddEvent, AddNote, AddComment, Boost, Infra, EventReview }
 
 /**
  * What the add-event screen opens with. From the map it is just the centre; from

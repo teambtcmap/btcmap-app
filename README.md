@@ -23,6 +23,11 @@
 <img alt="" src="fastlane/metadata/android/en-US/images/phoneScreenshots/5.png" width="204">
 </div>
 
+## Contributing
+
+See the [contribution guide](CONTRIBUTING.md) for local checks and what to
+include in a pull request.
+
 ## Support BTC Map
 
 [btcmap.org/support-us](https://btcmap.org/support-us)

@@ -16,6 +16,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -161,6 +162,8 @@ fun AppRoot(
         // Hoisted above the route switch so returning from an event edit or
         // duplicate lands back on My events instead of resetting to the profile
         // home screen.
+        val profileState = rememberSaveableStateHolder()
+        var profileShowsSavedPlaces by rememberSaveable { mutableStateOf(false) }
         var profileShowsMyEvents by rememberSaveable { mutableStateOf(false) }
         val back = {
             // At the start route there is nothing left on the stack to pop, so
@@ -184,6 +187,7 @@ fun AppRoot(
             showAuth = false
             nav.reset(AppRoute.Map)
             selectedPlaceId = null
+            profileShowsSavedPlaces = false
             profileShowsMyEvents = false
             if (requested != AppRoute.Map) nav.push(requested)
             onPendingRouteConsumed()
@@ -192,7 +196,10 @@ fun AppRoot(
         // The keyboard inset is applied to every screen except the map: the map
         // is full-bleed and moving its top edge would shift the camera.
         val route = nav.current
-        LaunchedEffect(route) { onRouteChanged(route) }
+        LaunchedEffect(route) {
+            if (route != AppRoute.UserProfile && !profileShowsSavedPlaces) profileState.removeState("profile")
+            onRouteChanged(route)
+        }
         // Resolved from the current setting on every recomposition of the root,
         // so returning from the settings screen after a style change rebuilds
         // the maps with the newly picked style.
@@ -577,6 +584,7 @@ fun AppRoot(
                     api = services.api,
                     onOpenAccount = {
                         if (services.settings.authorized) {
+                            profileShowsSavedPlaces = false
                             profileShowsMyEvents = false
                             nav.push(AppRoute.UserProfile)
                         } else {
@@ -646,45 +654,52 @@ fun AppRoot(
                 onBack = back,
             )
 
-            AppRoute.UserProfile -> UserProfileRoute(
-                services = services,
-                platform = platform,
-                labels = labels,
-                onBack = {
-                    profileShowsMyEvents = false
-                    back()
-                },
-                showMyEvents = profileShowsMyEvents,
-                onShowMyEventsChange = { profileShowsMyEvents = it },
-                onDuplicateEvent = { event ->
-                    nav.push(
-                        AppRoute.AddEvent(
-                            lat = event.lat,
-                            lon = event.lon,
-                            name = event.name,
-                            website = event.website,
-                            startsAt = event.startsAtLocal.toLocalDateTimeOrNull(),
-                            endsAt = event.endsAtLocal?.toLocalDateTimeOrNull(),
-                            description = event.description,
-                            type = event.type,
-                            placeOsmId = event.placeOsmId.orEmpty(),
-                        ),
-                    )
-                },
-                onEditEvent = { event ->
-                    // The edit form takes a cached Event; the list's own copy
-                    // carries everything the form seeds itself with.
-                    nav.push(AppRoute.EditEvent(event.toEvent()))
-                },
-                onOpenNoteOnMap = { note ->
-                    // Focusing a note supersedes any place selection, so the
-                    // remembered sheet does not reopen over the note's banner.
-                    selectedPlaceId = null
-                    profileShowsMyEvents = false
-                    mapFocus = note.lat to note.lon
-                    nav.reset(AppRoute.Map)
-                },
-            )
+            AppRoute.UserProfile -> profileState.SaveableStateProvider("profile") {
+                UserProfileRoute(
+                    services = services,
+                    platform = platform,
+                    labels = labels,
+                    onBack = {
+                        profileShowsSavedPlaces = false
+                        profileShowsMyEvents = false
+                        back()
+                    },
+                    showSavedPlaces = profileShowsSavedPlaces,
+                    onShowSavedPlacesChange = { profileShowsSavedPlaces = it },
+                    onOpenSavedPlace = { nav.push(AppRoute.Place(it)) },
+                    showMyEvents = profileShowsMyEvents,
+                    onShowMyEventsChange = { profileShowsMyEvents = it },
+                    onDuplicateEvent = { event ->
+                        nav.push(
+                            AppRoute.AddEvent(
+                                lat = event.lat,
+                                lon = event.lon,
+                                name = event.name,
+                                website = event.website,
+                                startsAt = event.startsAtLocal.toLocalDateTimeOrNull(),
+                                endsAt = event.endsAtLocal?.toLocalDateTimeOrNull(),
+                                description = event.description,
+                                type = event.type,
+                                placeOsmId = event.placeOsmId.orEmpty(),
+                            ),
+                        )
+                    },
+                    onEditEvent = { event ->
+                        // The edit form takes a cached Event; the list's own copy
+                        // carries everything the form seeds itself with.
+                        nav.push(AppRoute.EditEvent(event.toEvent()))
+                    },
+                    onOpenNoteOnMap = { note ->
+                        // Focusing a note supersedes any place selection, so the
+                        // remembered sheet does not reopen over the note's banner.
+                        selectedPlaceId = null
+                        profileShowsSavedPlaces = false
+                        profileShowsMyEvents = false
+                        mapFocus = note.lat to note.lon
+                        nav.reset(AppRoute.Map)
+                    },
+                )
+            }
 
             is AppRoute.Place -> PlaceRoute(
                 services = services,
@@ -861,6 +876,9 @@ private fun UserProfileRoute(
     platform: AppPlatform,
     labels: AppLabels,
     onBack: () -> Unit,
+    showSavedPlaces: Boolean,
+    onShowSavedPlacesChange: (Boolean) -> Unit,
+    onOpenSavedPlace: (Long) -> Unit,
     showMyEvents: Boolean,
     onShowMyEventsChange: (Boolean) -> Unit,
     onDuplicateEvent: (MyEventUi) -> Unit,
@@ -871,7 +889,6 @@ private fun UserProfileRoute(
     var showMySubmissions by remember { mutableStateOf(false) }
     var showMyNotes by remember { mutableStateOf(false) }
     var showMyComments by remember { mutableStateOf(false) }
-    var showSavedPlaces by remember { mutableStateOf(false) }
     var showSavedAreas by remember { mutableStateOf(false) }
     val mapStyle = services.rememberMapStyle()
     val scope = rememberCoroutineScope()
@@ -894,7 +911,7 @@ private fun UserProfileRoute(
                 showMySubmissions -> showMySubmissions = false
                 showMyNotes -> showMyNotes = false
                 showMyComments -> showMyComments = false
-                showSavedPlaces -> showSavedPlaces = false
+                showSavedPlaces -> onShowSavedPlacesChange(false)
                 showSavedAreas -> showSavedAreas = false
                 else -> onBack()
             }
@@ -928,7 +945,8 @@ private fun UserProfileRoute(
             showMyComments = showMyComments,
             onShowMyCommentsChange = { showMyComments = it },
             showSavedPlaces = showSavedPlaces,
-            onShowSavedPlacesChange = { showSavedPlaces = it },
+            onShowSavedPlacesChange = onShowSavedPlacesChange,
+            onOpenSavedPlace = onOpenSavedPlace,
             showSavedAreas = showSavedAreas,
             onShowSavedAreasChange = { showSavedAreas = it },
             onDuplicateEvent = onDuplicateEvent,

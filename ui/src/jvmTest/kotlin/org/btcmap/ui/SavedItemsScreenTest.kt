@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
@@ -100,10 +101,72 @@ class SavedItemsScreenTest {
                 onAllNodesWithText("Cafe").fetchSemanticsNodes().isNotEmpty()
             }
             val bounds = onNodeWithText("Cafe").getBoundsInRoot()
-            // Capped at CONTENT_MAX_WIDTH and centred in the 1000dp canvas, so
-            // the text starts at the capped body's left edge plus its 16dp
-            // padding: (1000 - 600) / 2 + 16 = 216.
-            assertEquals(216f, bounds.left.value, 2f)
+            // The centred list has 16dp gutters and a 68dp leading icon inset.
+            assertEquals(284f, bounds.left.value, 2f)
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun filtersByAddressAndOpensMatchingPlace() {
+        var opened: Long? = null
+        runComposeUiTest {
+            setContent {
+                AppTheme {
+                    SavedItemsScreen(
+                        labels = labels.copy(search = "Search", noMatches = "No matches"),
+                        load = { listOf(SavedItemUi(1, "Cafe", "Mill Road"), SavedItemUi(2, "Books")) },
+                        delete = {},
+                        onOpen = { opened = it },
+                    )
+                }
+            }
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Books").fetchSemanticsNodes().isNotEmpty() }
+            val search = onNodeWithTag("saved-search")
+            search.performTextReplacement(" mill ")
+            onNodeWithText("Books").assertDoesNotExist()
+            onNodeWithText("Cafe").performClick()
+            search.performTextReplacement("missing")
+            onNodeWithText("No matches").assertExists()
+            search.performTextReplacement("BOOK")
+            onNodeWithText("Books").assertExists()
+        }
+        assertEquals(1L, opened)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun typeAndSearchCombineAndRemovingTheLastMatchResetsTheFilter() = runComposeUiTest {
+        val stored = mutableListOf(
+            SavedItemUi(1, "First", "Market Square", "restaurant"),
+            SavedItemUi(2, "Second", "Market Street", "local_cafe"),
+            SavedItemUi(3, "Third", icon = "unknown"),
+        )
+        setContent {
+            AppTheme {
+                SavedItemsScreen(
+                    labels = labels.copy(search = "Search", typeLabel = { it }),
+                    load = { stored.toList() },
+                    delete = { stored.remove(it) },
+                )
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("First").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag("saved-search").performTextReplacement("market")
+        onNodeWithTag("saved-type").performClick()
+        onNodeWithTag("saved-type-bakeries").assertDoesNotExist()
+        onNodeWithTag("saved-type-other").assertExists()
+        onNodeWithTag("saved-type-restaurants").performClick()
+        onNodeWithText("First").assertExists()
+        onNodeWithText("Second").assertDoesNotExist()
+        onNodeWithTag("saved-type").performClick()
+        onNodeWithTag("saved-type-all").performClick()
+        onNodeWithText("Second").assertExists()
+        onNodeWithText("Third").assertDoesNotExist()
+        onNodeWithTag("saved-type").performClick()
+        onNodeWithTag("saved-type-cafes").performClick()
+        onNodeWithTag(SAVED_ITEMS_DELETE_TAG_PREFIX + 2).performClick()
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("First").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithText("Second").assertDoesNotExist()
     }
 }

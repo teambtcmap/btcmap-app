@@ -2,6 +2,16 @@ package org.btcmap.i18n.tables
 
 // Migrated from app/src/main/res/values-hu/strings.xml
 internal val HU: Map<String, String> = mapOf(
+        "map_notes" to "Jegyzetek",
+        "map_exchanges" to "Váltók és ATM-ek",
+        "map_merchants" to "Vállalkozások",
+        "map_filters" to "Szűrők",
+        "map_add_note_hint" to "Nyilvános vagy privát térképjegyzet",
+        "map_add_event_hint" to "Találkozó, workshop vagy konferencia",
+        "map_add_place_hint" to "Bitcoint elfogadó vállalkozás",
+        "map_add_heading" to "Hozzáadás a térképhez",
+        "map_profile" to "Profil",
+        "map_saved" to "Mentett",
         "account" to "BTC Map-fiók",
         "account_created_sign_in_failed" to "A fiókod létrejött, de a bejelentkezés nem sikerült. Kérjük, jelentkezz be.",
         "activity_feed_title" to "Aktivitás",

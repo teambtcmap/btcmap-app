@@ -216,6 +216,7 @@ internal val RU: Map<String, String> = mapOf(
         "my_events_past" to "Прошедшие",
         "my_events_upcoming" to "Предстоящие",
         "my_submissions" to "Мои заявки",
+        "my_submissions_details" to "Подробности",
         "my_submissions_empty" to "Вы ещё не отправляли места.",
         "my_submissions_failed" to "Не удалось загрузить ваши заявки",
         "my_submissions_status_closed" to "Закрыто",

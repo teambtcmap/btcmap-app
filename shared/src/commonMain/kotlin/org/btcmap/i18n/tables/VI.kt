@@ -216,6 +216,7 @@ internal val VI: Map<String, String> = mapOf(
         "my_events_past" to "Đã qua",
         "my_events_upcoming" to "Sắp tới",
         "my_submissions" to "Bài gửi của tôi",
+        "my_submissions_details" to "Chi tiết",
         "my_submissions_empty" to "Bạn chưa gửi địa điểm nào.",
         "my_submissions_failed" to "Không thể tải các bài gửi của bạn",
         "my_submissions_status_closed" to "Đã đóng",

@@ -216,6 +216,7 @@ internal val HU: Map<String, String> = mapOf(
         "my_events_past" to "Korábbi",
         "my_events_upcoming" to "Közelgő",
         "my_submissions" to "Beküldéseim",
+        "my_submissions_details" to "Részletek",
         "my_submissions_empty" to "Még nem küldött be egyetlen helyet sem.",
         "my_submissions_failed" to "Nem sikerült betölteni a beküldéseket",
         "my_submissions_status_closed" to "Lezárt",

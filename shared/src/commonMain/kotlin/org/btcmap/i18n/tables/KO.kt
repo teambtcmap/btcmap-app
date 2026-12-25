@@ -216,6 +216,7 @@ internal val KO: Map<String, String> = mapOf(
         "my_events_past" to "지난",
         "my_events_upcoming" to "다가오는",
         "my_submissions" to "내 제출",
+        "my_submissions_details" to "세부정보",
         "my_submissions_empty" to "아직 제출한 장소가 없습니다.",
         "my_submissions_failed" to "제출 내역을 불러오지 못했습니다",
         "my_submissions_status_closed" to "종료됨",

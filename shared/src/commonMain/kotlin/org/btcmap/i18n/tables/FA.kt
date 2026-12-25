@@ -216,6 +216,7 @@ internal val FA: Map<String, String> = mapOf(
         "my_events_past" to "گذشته",
         "my_events_upcoming" to "پیش رو",
         "my_submissions" to "ارسال‌های من",
+        "my_submissions_details" to "جزئیات",
         "my_submissions_empty" to "هنوز هیچ مکانی ارسال نکرده‌اید.",
         "my_submissions_failed" to "بارگذاری ارسال‌های شما ناموفق بود",
         "my_submissions_status_closed" to "بسته",

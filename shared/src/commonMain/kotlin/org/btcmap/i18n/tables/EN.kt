@@ -466,6 +466,7 @@ internal val EN: Map<String, String> = mapOf(
         "my_events_past" to "Past",
         "my_events_upcoming" to "Upcoming",
         "my_submissions" to "My submissions",
+        "my_submissions_details" to "Details",
         "my_submissions_empty" to "You haven't submitted any places yet.",
         "my_submissions_failed" to "Couldn't load your submissions",
         "my_submissions_status_closed" to "Closed",

@@ -635,4 +635,31 @@ class ManageSubmissionsScreenTest {
             onNodeWithText("Retry").assertIsDisplayed()
         }
     }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun narrowWindow_cardClickOpensSubmissionDetails() {
+        val item = submission(1, "Satoshi Cafe")
+        var opened: ManageSubmissionUi? = null
+        runComposeUiTest {
+            setContent {
+                AppTheme {
+                    Box(Modifier.requiredSize(400.dp, 800.dp)) {
+                        ManageSubmissionsScreen(
+                            labels = labels,
+                            load = { _ -> listOf(item) },
+                            onOpenSubmission = { opened = it },
+                        )
+                    }
+                }
+            }
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithTag(MANAGE_SUBMISSIONS_CARD_TAG_PREFIX + item.id)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            onNodeWithTag(MANAGE_SUBMISSIONS_CARD_TAG_PREFIX + item.id).performClick()
+        }
+        assertEquals(item, opened)
+    }
 }

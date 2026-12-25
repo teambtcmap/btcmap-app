@@ -216,6 +216,7 @@ internal val PL: Map<String, String> = mapOf(
         "my_events_past" to "Minione",
         "my_events_upcoming" to "Nadchodzące",
         "my_submissions" to "Moje zgłoszenia",
+        "my_submissions_details" to "Szczegóły",
         "my_submissions_empty" to "Nie przesłano jeszcze żadnych miejsc.",
         "my_submissions_failed" to "Nie udało się załadować zgłoszeń",
         "my_submissions_status_closed" to "Zamknięte",

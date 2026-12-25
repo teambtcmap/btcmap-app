@@ -216,6 +216,7 @@ internal val TH: Map<String, String> = mapOf(
         "my_events_past" to "ที่ผ่านมา",
         "my_events_upcoming" to "กำลังจะมาถึง",
         "my_submissions" to "การส่งของฉัน",
+        "my_submissions_details" to "รายละเอียด",
         "my_submissions_empty" to "คุณยังไม่ได้ส่งสถานที่ใดๆ",
         "my_submissions_failed" to "ไม่สามารถโหลดการส่งของคุณได้",
         "my_submissions_status_closed" to "ปิดแล้ว",

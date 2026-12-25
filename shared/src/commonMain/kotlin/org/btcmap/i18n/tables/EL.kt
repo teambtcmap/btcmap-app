@@ -216,6 +216,7 @@ internal val EL: Map<String, String> = mapOf(
         "my_events_past" to "Παρελθούσες",
         "my_events_upcoming" to "Επερχόμενες",
         "my_submissions" to "Οι υποβολές μου",
+        "my_submissions_details" to "Λεπτομέρειες",
         "my_submissions_empty" to "Δεν έχετε υποβάλει ακόμα κανένα μέρος.",
         "my_submissions_failed" to "Δεν ήταν δυνατή η φόρτωση των υποβολών σας",
         "my_submissions_status_closed" to "Κλειστό",

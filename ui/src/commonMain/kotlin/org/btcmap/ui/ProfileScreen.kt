@@ -31,6 +31,7 @@ import coil3.compose.LocalPlatformContext
 import org.btcmap.platform.ioDispatcher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonPrimitive
 import org.btcmap.account.AccountSession
 import org.btcmap.account.canManageEvents
 import org.btcmap.api.Api
@@ -146,8 +147,8 @@ fun ProfileScreen(
     eventsLabels: MyEventsLabels,
     submissionsLabels: MySubmissionsLabels,
     notesLabels: MyNotesLabels,
-    /** Opens a submission's review ticket in the host's browser. */
-    onOpenSubmissionTicket: (String) -> Unit = {},
+    /** Opens a submission's details, where it can be commented on. */
+    onOpenSubmission: (ManageSubmissionUi) -> Unit = {},
     commentsLabels: MyCommentsLabels,
     savedPlacesLabels: SavedItemsLabels,
     savedAreasLabels: SavedItemsLabels,
@@ -367,10 +368,22 @@ fun ProfileScreen(
                             revoked = submission.revoked,
                         ),
                         ticketUrl = submission.ticketUrl,
+                        origin = submission.origin,
+                        externalId = submission.externalId,
+                        extraFields = submission.extraFields.mapValues { (_, value) ->
+                            (value as? JsonPrimitive)?.content ?: value.toString()
+                        },
+                        updatedAt = submission.updatedAt,
+                        closedAt = submission.closedAt,
+                        submittedBy = submission.submittedBy,
+                        revocationProcessed = submission.revocationProcessed,
+                        osmId = submission.osmId,
                     )
                 }
             },
-            onOpenTicket = onOpenSubmissionTicket,
+            onOpenSubmission = { submission ->
+                onOpenSubmission(submission.toManageSubmissionUi())
+            },
             map = { submission, mapModifier ->
                 SubmissionMiniMap(
                     lat = submission.lat,

@@ -216,6 +216,7 @@ internal val JA: Map<String, String> = mapOf(
         "my_events_past" to "過去",
         "my_events_upcoming" to "今後の予定",
         "my_submissions" to "マイ投稿",
+        "my_submissions_details" to "詳細",
         "my_submissions_empty" to "まだ場所を投稿していません。",
         "my_submissions_failed" to "投稿を読み込めませんでした",
         "my_submissions_status_closed" to "終了",

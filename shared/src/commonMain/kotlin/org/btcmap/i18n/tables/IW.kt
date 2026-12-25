@@ -216,6 +216,7 @@ internal val IW: Map<String, String> = mapOf(
         "my_events_past" to "קודמים",
         "my_events_upcoming" to "קרובים",
         "my_submissions" to "ההגשות שלי",
+        "my_submissions_details" to "פרטים",
         "my_submissions_empty" to "עדיין לא הגשת אף מקום.",
         "my_submissions_failed" to "לא ניתן היה לטעון את ההגשות שלך",
         "my_submissions_status_closed" to "סגור",

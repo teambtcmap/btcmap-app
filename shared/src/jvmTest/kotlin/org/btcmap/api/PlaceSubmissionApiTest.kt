@@ -374,4 +374,117 @@ class PlaceSubmissionApiTest : ApiTestBase() {
         Assert.assertNull(revoked.submittedBy)
         Assert.assertNull(revoked.ticketUrl)
     }
+
+    @Test
+    fun getPlaceSubmissionComments_parsesTheListOldestFirst() = runTest {
+        enqueueJson(
+            """
+            [
+                {
+                    "id": 1,
+                    "place_submission_id": 18108,
+                    "user_id": 7,
+                    "text": "I verified this address on the map.",
+                    "created_at": "2026-08-25T02:30:00.000Z",
+                    "updated_at": "2026-08-25T02:30:00.000Z"
+                },
+                {
+                    "id": 2,
+                    "place_submission_id": 18108,
+                    "user_id": 8,
+                    "text": "Deleted comment",
+                    "created_at": "2026-08-25T02:31:00.000Z",
+                    "updated_at": "2026-08-25T02:31:00.000Z",
+                    "deleted_at": "2026-08-25T02:32:00.000Z"
+                }
+            ]
+            """.trimIndent(),
+        )
+
+        val comments = api().getPlaceSubmissionComments(18108)
+
+        val request = takeRequest()
+        Assert.assertEquals("GET", request.method)
+        Assert.assertEquals("/v4/place-submissions/18108/comments", request.url.encodedPath)
+        Assert.assertEquals(2, comments.size)
+        Assert.assertEquals(1L, comments[0].id)
+        Assert.assertEquals(18108L, comments[0].placeSubmissionId)
+        Assert.assertEquals(7L, comments[0].userId)
+        Assert.assertEquals("I verified this address on the map.", comments[0].text)
+        Assert.assertNull(comments[0].deletedAt)
+        Assert.assertEquals("2026-08-25T02:32:00.000Z", comments[1].deletedAt)
+    }
+
+    @Test
+    fun addPlaceSubmissionComment_postsTheCommentBody() = runTest {
+        enqueueJson(
+            """
+            {
+                "id": 1,
+                "place_submission_id": 18108,
+                "user_id": 7,
+                "text": "Looks good to me",
+                "created_at": "2026-08-25T02:30:00.000Z",
+                "updated_at": "2026-08-25T02:30:00.000Z"
+            }
+            """.trimIndent(),
+        )
+
+        val comment = api().addPlaceSubmissionComment(18108, "Looks good to me")
+
+        val request = takeRequest()
+        Assert.assertEquals("POST", request.method)
+        Assert.assertEquals("/v4/place-submissions/18108/comments", request.url.encodedPath)
+        Assert.assertEquals("""{"comment":"Looks good to me"}""", request.jsonBody())
+        Assert.assertEquals("Looks good to me", comment.text)
+        Assert.assertEquals(7L, comment.userId)
+    }
+
+    @Test
+    fun updatePlaceSubmissionComment_patchesTheExistingComment() = runTest {
+        enqueueJson(
+            """
+            {
+                "id": 1,
+                "place_submission_id": 18108,
+                "user_id": 7,
+                "text": "Updated comment",
+                "created_at": "2026-08-25T02:30:00.000Z",
+                "updated_at": "2026-08-25T02:35:00.000Z"
+            }
+            """.trimIndent(),
+        )
+
+        val comment = api().updatePlaceSubmissionComment(18108, 1, "Updated comment")
+
+        val request = takeRequest()
+        Assert.assertEquals("PATCH", request.method)
+        Assert.assertEquals("/v4/place-submissions/18108/comments/1", request.url.encodedPath)
+        Assert.assertEquals("""{"comment":"Updated comment"}""", request.jsonBody())
+        Assert.assertEquals("Updated comment", comment.text)
+    }
+
+    @Test
+    fun deletePlaceSubmissionComment_deletesAndReturnsTheComment() = runTest {
+        enqueueJson(
+            """
+            {
+                "id": 1,
+                "place_submission_id": 18108,
+                "user_id": 7,
+                "text": "Bye",
+                "created_at": "2026-08-25T02:30:00.000Z",
+                "updated_at": "2026-08-25T02:35:00.000Z",
+                "deleted_at": "2026-08-25T02:36:00.000Z"
+            }
+            """.trimIndent(),
+        )
+
+        val comment = api().deletePlaceSubmissionComment(18108, 1)
+
+        val request = takeRequest()
+        Assert.assertEquals("DELETE", request.method)
+        Assert.assertEquals("/v4/place-submissions/18108/comments/1", request.url.encodedPath)
+        Assert.assertEquals("2026-08-25T02:36:00.000Z", comment.deletedAt)
+    }
 }

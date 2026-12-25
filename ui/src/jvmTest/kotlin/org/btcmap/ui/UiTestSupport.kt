@@ -199,8 +199,8 @@ internal val TEST_MY_SUBMISSIONS_LABELS = MySubmissionsLabels(
     statusClosed = "Closed",
     statusRevoked = "Revoked",
     date = { "date:$it" },
-    viewTicket = "View ticket",
     moreActions = "More actions",
+    details = "Details",
 )
 
 internal val TEST_MY_NOTES_LABELS = MyNotesLabels(

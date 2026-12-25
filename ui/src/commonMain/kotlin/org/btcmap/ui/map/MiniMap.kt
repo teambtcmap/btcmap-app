@@ -10,6 +10,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
@@ -86,6 +88,21 @@ internal fun MiniMap(
                 .align(Alignment.Center)
                 .size(MINI_MAP_PIN_SIZE)
                 .offset(y = -(MINI_MAP_PIN_SIZE / 2)),
+        )
+        // MaplibreMap still installs pointer input even with interactions off.
+        // A transparent overlay above it keeps the map from receiving those
+        // events without consuming them, so the enclosing card and scroll
+        // container still receive taps and drags.
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Final)
+                        }
+                    }
+                },
         )
     }
 }

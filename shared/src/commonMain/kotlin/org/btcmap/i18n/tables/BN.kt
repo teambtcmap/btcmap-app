@@ -216,6 +216,7 @@ internal val BN: Map<String, String> = mapOf(
         "my_events_past" to "অতীত",
         "my_events_upcoming" to "আসন্ন",
         "my_submissions" to "আমার সাবমিশনসমূহ",
+        "my_submissions_details" to "বিবরণ",
         "my_submissions_empty" to "আপনি এখনো কোনো স্থান জমা দেননি।",
         "my_submissions_failed" to "আপনার সাবমিশন লোড করা যায়নি",
         "my_submissions_status_closed" to "বন্ধ",

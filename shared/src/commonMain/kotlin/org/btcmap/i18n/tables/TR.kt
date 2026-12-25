@@ -216,6 +216,7 @@ internal val TR: Map<String, String> = mapOf(
         "my_events_past" to "Geçmiş",
         "my_events_upcoming" to "Yaklaşan",
         "my_submissions" to "Gönderilerim",
+        "my_submissions_details" to "Ayrıntılar",
         "my_submissions_empty" to "Henüz hiçbir yer göndermediniz.",
         "my_submissions_failed" to "Gönderileriniz yüklenemedi",
         "my_submissions_status_closed" to "Kapatıldı",

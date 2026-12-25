@@ -216,6 +216,7 @@ internal val FI: Map<String, String> = mapOf(
         "my_events_past" to "Menneet",
         "my_events_upcoming" to "Tulevat",
         "my_submissions" to "Omat ehdotukset",
+        "my_submissions_details" to "Tiedot",
         "my_submissions_empty" to "Et ole vielä lähettänyt yhtään paikkaa.",
         "my_submissions_failed" to "Ehdotuksiasi ei voitu ladata",
         "my_submissions_status_closed" to "Suljettu",

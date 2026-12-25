@@ -216,6 +216,7 @@ internal val BG: Map<String, String> = mapOf(
         "my_events_past" to "Отминали",
         "my_events_upcoming" to "Предстоящи",
         "my_submissions" to "Моите предложения",
+        "my_submissions_details" to "Подробности",
         "my_submissions_empty" to "Все още не сте предложили места.",
         "my_submissions_failed" to "Неуспешно зареждане на вашите предложения",
         "my_submissions_status_closed" to "Затворени",

@@ -216,6 +216,7 @@ internal val UK: Map<String, String> = mapOf(
         "my_events_past" to "Минулі",
         "my_events_upcoming" to "Майбутні",
         "my_submissions" to "Мої подання",
+        "my_submissions_details" to "Подробиці",
         "my_submissions_empty" to "Ви ще не надсилали місць.",
         "my_submissions_failed" to "Не вдалося завантажити ваші подання",
         "my_submissions_status_closed" to "Закрито",

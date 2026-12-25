@@ -117,6 +117,12 @@ fun ManageSubmissionDetailsScreen(
     canEdit: Boolean = false,
     updateRevocationProcessed: (suspend (Long, Boolean) -> ManageSubmissionUi)? = null,
     updateOsmId: (suspend (Long, String?) -> ManageSubmissionUi)? = null,
+    currentUserId: Long? = null,
+    canModerateComments: Boolean = false,
+    loadComments: suspend (submissionId: Long) -> List<PlaceSubmissionCommentUi> = { emptyList() },
+    addComment: (suspend (submissionId: Long, text: String) -> PlaceSubmissionCommentUi)? = null,
+    updateComment: (suspend (submissionId: Long, commentId: Long, text: String) -> PlaceSubmissionCommentUi)? = null,
+    deleteComment: (suspend (submissionId: Long, commentId: Long) -> Unit)? = null,
 ) {
     var current by remember(submission.id) { mutableStateOf(submission) }
     var saving by remember { mutableStateOf(false) }
@@ -206,6 +212,19 @@ fun ManageSubmissionDetailsScreen(
                                 onEditOsmId = { editingOsmId = true },
                             )
                         }
+                        item(key = "comments") {
+                            PlaceSubmissionCommentsSection(
+                                submissionId = current.id,
+                                labels = labels,
+                                currentUserId = currentUserId,
+                                canModerate = canModerateComments,
+                                load = loadComments,
+                                add = addComment,
+                                update = updateComment,
+                                delete = deleteComment,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            )
+                        }
                     }
                 }
             } else {
@@ -241,6 +260,19 @@ fun ManageSubmissionDetailsScreen(
                             onOpenTicket = onOpenTicket,
                             onToggleRevocation = { toggleRevocationProcessed(it) },
                             onEditOsmId = { editingOsmId = true },
+                        )
+                    }
+                    item(key = "comments") {
+                        PlaceSubmissionCommentsSection(
+                            submissionId = current.id,
+                            labels = labels,
+                            currentUserId = currentUserId,
+                            canModerate = canModerateComments,
+                            load = loadComments,
+                            add = addComment,
+                            update = updateComment,
+                            delete = deleteComment,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         )
                     }
                 }
@@ -507,7 +539,7 @@ internal fun manageSubmissionDetailFields(
     submission.ticketUrl?.let {
         add(ManageSubmissionDetailField("ticket_url", it, url = it))
     }
-    submission.extraFields.toSortedMap().forEach { (key, value) ->
+    submission.extraFields.entries.sortedBy { it.key }.forEach { (key, value) ->
         add(ManageSubmissionDetailField("extra_fields.$key", value.ifBlank { MANAGE_SUBMISSION_NOT_SET }))
     }
 }

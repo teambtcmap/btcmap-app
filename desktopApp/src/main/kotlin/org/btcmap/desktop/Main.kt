@@ -70,6 +70,7 @@ import androidx.compose.runtime.produceState
 import org.btcmap.account.AccountSession
 import org.btcmap.account.canManageArea
 import org.btcmap.account.canManageEvents
+import org.btcmap.account.canModerateComments
 import org.btcmap.account.isAdmin
 import org.btcmap.account.isRoot
 import org.btcmap.api.AreaActivityItem
@@ -83,6 +84,10 @@ import org.btcmap.api.deleteComment
 import org.btcmap.api.deleteEvent
 import org.btcmap.api.editEvent
 import org.btcmap.api.getEvent
+import org.btcmap.api.getPlaceSubmissionComments
+import org.btcmap.api.addPlaceSubmissionComment
+import org.btcmap.api.updatePlaceSubmissionComment
+import org.btcmap.api.deletePlaceSubmissionComment
 import org.btcmap.api.setEventStatus
 import org.btcmap.api.addPlaceImage
 import org.btcmap.api.deletePlaceImage
@@ -108,6 +113,7 @@ import org.btcmap.place.osmEditUrl as placeOsmEditUrl
 import org.btcmap.place.osmUrl as placeOsmUrl
 import org.btcmap.i18n.Strings
 import org.btcmap.platform.currentLocale
+import org.btcmap.db.table.user.User
 import org.btcmap.ui.AppLabels
 import org.btcmap.ui.appLabels
 import org.btcmap.ui.MaterialSymbol
@@ -248,6 +254,8 @@ import org.btcmap.ui.ManageSubmissionsFilterActions
 import org.btcmap.ui.ManageSubmissionsScreen
 import org.btcmap.ui.loadManageSubmissions
 import org.btcmap.ui.toManageSubmissionUi
+import org.btcmap.ui.toPlaceSubmissionCommentUi
+import org.btcmap.ui.toPlaceSubmissionCommentUis
 import org.btcmap.ui.manageSubmissionFilters
 import org.btcmap.ui.manageSubmissionsActionBarTitle
 import org.btcmap.ui.rememberManageSubmissionsFilterState
@@ -666,6 +674,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                     // edit or duplicate lands back on My events rather than the
                     // profile home screen.
                     var profileShowsMyEvents by remember { mutableStateOf(false) }
+                    var profileShowsMySubmissions by remember { mutableStateOf(false) }
                     var pendingEventCount by remember { mutableStateOf(0) }
                     // Bumped by a sync that reports the events (or the profile)
                     // changed, so the pending-event count below is refetched
@@ -827,6 +836,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                     nav.push(Route.AddPlace)
                                 } else {
                                     profileShowsMyEvents = false
+                                    profileShowsMySubmissions = false
                                     nav.push(Route.Account)
                                 }
                             },
@@ -836,6 +846,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                     nav.push(Route.AddEvent)
                                 } else {
                                     profileShowsMyEvents = false
+                                    profileShowsMySubmissions = false
                                     nav.push(Route.Account)
                                 }
                             },
@@ -845,6 +856,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                     nav.push(Route.AddNote)
                                 } else {
                                     profileShowsMyEvents = false
+                                    profileShowsMySubmissions = false
                                     nav.push(Route.Account)
                                 }
                             },
@@ -859,6 +871,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                     nav.push(Route.AddPlace)
                                 } else {
                                     profileShowsMyEvents = false
+                                    profileShowsMySubmissions = false
                                     nav.push(Route.Account)
                                 }
                             },
@@ -868,6 +881,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                     nav.push(Route.AddNote)
                                 } else {
                                     profileShowsMyEvents = false
+                                    profileShowsMySubmissions = false
                                     nav.push(Route.Account)
                                 }
                             },
@@ -942,6 +956,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                             nav.push(Route.Report)
                                         } else {
                                             profileShowsMyEvents = false
+                                            profileShowsMySubmissions = false
                                             nav.push(Route.Account)
                                         }
                                     }
@@ -957,6 +972,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                         } else {
                                             selectedPlaceId = null
                                             profileShowsMyEvents = false
+                                            profileShowsMySubmissions = false
                                             nav.push(Route.Account)
                                         }
                                     }
@@ -983,6 +999,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                         if (!settings.authorized) {
                                             selectedPlaceId = null
                                             profileShowsMyEvents = false
+                                            profileShowsMySubmissions = false
                                             nav.push(Route.Account)
                                         } else {
                                             // Mark busy before launching so the
@@ -1447,6 +1464,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                 },
                                 onOpenAccount = {
                                     profileShowsMyEvents = false
+                                    profileShowsMySubmissions = false
                                     nav.push(Route.Account)
                                 },
                                 onOpenColors = { nav.push(Route.Colors) },
@@ -1739,11 +1757,13 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                             if (submission == null) {
                                 LaunchedEffect(Unit) { nav.pop() }
                             } else {
-                                val canEdit by produceState(initialValue = false) {
-                                    value = withContext(ioDispatcher) {
-                                        db.user.select()?.isAdmin() == true
-                                    }
+                                val currentUser by produceState<User?>(initialValue = null) {
+                                    value = withContext(ioDispatcher) { db.user.select() }
                                 }
+                                val canEdit = currentUser?.isAdmin() == true
+                                val canModerateComments =
+                                    currentUser?.canModerateComments() == true
+                                val currentUserId = currentUser?.id
                                 ScreenPage(
                                     title = submission.name,
                                     onBack = { nav.pop() },
@@ -1778,6 +1798,37 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                                     osmId = osmId,
                                                     clearOsmId = osmId == null,
                                                 ).toManageSubmissionUi()
+                                            }
+                                        },
+                                        currentUserId = currentUserId,
+                                        canModerateComments = canModerateComments,
+                                        loadComments = { submissionId ->
+                                            withContext(ioDispatcher) {
+                                                api.getPlaceSubmissionComments(submissionId)
+                                                    .toPlaceSubmissionCommentUis(api)
+                                            }
+                                        },
+                                        addComment = { submissionId, text ->
+                                            withContext(ioDispatcher) {
+                                                api.addPlaceSubmissionComment(submissionId, text)
+                                                    .toPlaceSubmissionCommentUi(api)
+                                            }
+                                        },
+                                        updateComment = { submissionId, commentId, text ->
+                                            withContext(ioDispatcher) {
+                                                api.updatePlaceSubmissionComment(
+                                                    submissionId,
+                                                    commentId,
+                                                    text,
+                                                ).toPlaceSubmissionCommentUi(api)
+                                            }
+                                        },
+                                        deleteComment = { submissionId, commentId ->
+                                            withContext(ioDispatcher) {
+                                                api.deletePlaceSubmissionComment(
+                                                    submissionId,
+                                                    commentId,
+                                                )
                                             }
                                         },
                                     )
@@ -1934,7 +1985,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                             // account screen.
                             var showUploadedImages by remember { mutableStateOf(false) }
                             val showMyEvents = profileShowsMyEvents
-                            var showMySubmissions by remember { mutableStateOf(false) }
+                            val showMySubmissions = profileShowsMySubmissions
                             var showMyNotes by remember { mutableStateOf(false) }
                             var showMyComments by remember { mutableStateOf(false) }
                             var showSavedPlaces by remember { mutableStateOf(false) }
@@ -1954,13 +2005,14 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                     when {
                                         showUploadedImages -> showUploadedImages = false
                                         showMyEvents -> profileShowsMyEvents = false
-                                        showMySubmissions -> showMySubmissions = false
+                                        showMySubmissions -> profileShowsMySubmissions = false
                                         showMyNotes -> showMyNotes = false
                                         showMyComments -> showMyComments = false
                                         showSavedPlaces -> showSavedPlaces = false
                                         showSavedAreas -> showSavedAreas = false
                                         else -> {
                                             profileShowsMyEvents = false
+                                            profileShowsMySubmissions = false
                                             nav.pop()
                                         }
                                     }
@@ -1983,7 +2035,10 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                             eventsLabels = MY_EVENTS_LABELS,
                                             submissionsLabels = MY_SUBMISSIONS_LABELS,
                                             notesLabels = MY_NOTES_LABELS,
-                                            onOpenSubmissionTicket = { openUrl(it) },
+                                            onOpenSubmission = { submission ->
+                                                selectedSubmission = submission
+                                                nav.push(Route.SubmissionDetails)
+                                            },
                                             commentsLabels = MY_COMMENTS_LABELS,
                                             savedPlacesLabels = SAVED_PLACES_LABELS,
                                             savedAreasLabels = SAVED_AREAS_LABELS,
@@ -1997,7 +2052,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                             onShowMyEventsChange = { profileShowsMyEvents = it },
                                             showMySubmissions = showMySubmissions,
                                             onShowMySubmissionsChange = {
-                                                showMySubmissions = it
+                                                profileShowsMySubmissions = it
                                             },
                                             showMyNotes = showMyNotes,
                                             onShowMyNotesChange = { showMyNotes = it },
@@ -2028,6 +2083,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                             },
                                             onOpenNoteOnMap = { note ->
                                                 profileShowsMyEvents = false
+                                                profileShowsMySubmissions = false
                                                 mapFocus = note.lat to note.lon
                                                 nav.reset(Route.Map)
                                             },
@@ -2035,7 +2091,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                             onLoggedOut = {
                                                 showUploadedImages = false
                                                 profileShowsMyEvents = false
-                                                showMySubmissions = false
+                                                profileShowsMySubmissions = false
                                                 showMyNotes = false
                                                 showMyComments = false
                                                 showSavedPlaces = false
@@ -2107,6 +2163,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                 labels = LABELS.areaClaim,
                                 onSignIn = {
                                     profileShowsMyEvents = false
+                                    profileShowsMySubmissions = false
                                     nav.push(Route.Account)
                                 },
                                 onMatrix = { openUrl(AREA_CLAIM_CONTACT_URL) },
@@ -2164,6 +2221,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                     onBack = { nav.pop() },
                                     onShowAuth = {
                                         profileShowsMyEvents = false
+                                        profileShowsMySubmissions = false
                                         nav.push(Route.Account)
                                     },
                                     onVerify = { place ->
@@ -3262,7 +3320,6 @@ private fun renderScreen(spec: String) {
                                     eventsLabels = MY_EVENTS_LABELS,
                                     submissionsLabels = MY_SUBMISSIONS_LABELS,
                                     notesLabels = MY_NOTES_LABELS,
-                                    onOpenSubmissionTicket = { openUrl(it) },
                                     commentsLabels = MY_COMMENTS_LABELS,
                                     savedPlacesLabels = SAVED_PLACES_LABELS,
                                     savedAreasLabels = SAVED_AREAS_LABELS,

@@ -216,6 +216,7 @@ internal val CS: Map<String, String> = mapOf(
         "my_events_past" to "Minulé",
         "my_events_upcoming" to "Nadcházející",
         "my_submissions" to "Moje návrhy",
+        "my_submissions_details" to "Podrobnosti",
         "my_submissions_empty" to "Zatím jste neodeslali žádná místa.",
         "my_submissions_failed" to "Nepodařilo se načíst vaše návrhy",
         "my_submissions_status_closed" to "Uzavřeno",

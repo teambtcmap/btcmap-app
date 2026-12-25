@@ -216,6 +216,7 @@ internal val HI: Map<String, String> = mapOf(
         "my_events_past" to "पिछले",
         "my_events_upcoming" to "आगामी",
         "my_submissions" to "मेरे सबमिशन",
+        "my_submissions_details" to "विवरण",
         "my_submissions_empty" to "आपने अभी तक कोई स्थान सबमिट नहीं किया है।",
         "my_submissions_failed" to "आपके सबमिशन लोड नहीं हो सके",
         "my_submissions_status_closed" to "बंद",

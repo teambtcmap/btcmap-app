@@ -216,6 +216,7 @@ internal val AF: Map<String, String> = mapOf(
         "my_events_past" to "Verlede",
         "my_events_upcoming" to "Opkomende",
         "my_submissions" to "My insendings",
+        "my_submissions_details" to "Besonderhede",
         "my_submissions_empty" to "Jy het nog geen plekke ingedien nie.",
         "my_submissions_failed" to "Kon nie jou insendings laai nie",
         "my_submissions_status_closed" to "Gesluit",

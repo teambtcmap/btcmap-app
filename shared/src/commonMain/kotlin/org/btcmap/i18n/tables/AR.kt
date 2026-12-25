@@ -216,6 +216,7 @@ internal val AR: Map<String, String> = mapOf(
         "my_events_past" to "السابقة",
         "my_events_upcoming" to "القادمة",
         "my_submissions" to "مشاركاتي",
+        "my_submissions_details" to "التفاصيل",
         "my_submissions_empty" to "لم ترسل أي أماكن بعد.",
         "my_submissions_failed" to "تعذر تحميل مشاركاتك",
         "my_submissions_status_closed" to "مغلقة",

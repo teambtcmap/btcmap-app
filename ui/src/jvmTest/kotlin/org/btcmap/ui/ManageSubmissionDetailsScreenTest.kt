@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -217,5 +218,199 @@ class ManageSubmissionDetailsScreenTest {
             onNode(hasScrollAction()).performScrollToNode(hasText("osm_id"))
             onNodeWithTag(MANAGE_SUBMISSION_DETAILS_OSM_EDIT_TAG).assertDoesNotExist()
         }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun rendersCommentsAndPostsANewOne() {
+        var added: Pair<Long, String>? = null
+        val existing = PlaceSubmissionCommentUi(
+            id = 1L,
+            userId = 8L,
+            authorName = "Reviewer",
+            text = "I verified this address on the map.",
+            createdAt = "2026-08-25T02:30:00.000Z",
+        )
+        runComposeUiTest {
+            setContent {
+                AppTheme {
+                    ManageSubmissionDetailsScreen(
+                        submission = submission,
+                        labels = labels,
+                        currentUserId = 7L,
+                        loadComments = { listOf(existing) },
+                        addComment = { submissionId, text ->
+                            added = submissionId to text
+                            PlaceSubmissionCommentUi(
+                                id = 2L,
+                                userId = 7L,
+                                authorName = "Submitter",
+                                text = text,
+                                createdAt = "2026-08-25T02:40:00.000Z",
+                            )
+                        },
+                    )
+                }
+            }
+            onNode(hasScrollAction())
+                .performScrollToNode(hasTestTag(PLACE_SUBMISSION_COMMENTS_TAG))
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("I verified this address on the map.")
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            onNode(hasScrollAction())
+                .performScrollToNode(hasTestTag(PLACE_SUBMISSION_COMMENT_FIELD_TAG))
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_FIELD_TAG)
+                .performTextReplacement("New comment")
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_ADD_TAG).performClick()
+            waitUntil(timeoutMillis = 5_000) { added != null }
+            onNode(hasScrollAction()).performScrollToNode(hasText("New comment"))
+            onNodeWithText("New comment").assertExists()
+        }
+        assertEquals(18108L to "New comment", added)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun authorCanEditAndDeleteOwnComment() {
+        var current = PlaceSubmissionCommentUi(
+            id = 1L,
+            userId = 7L,
+            authorName = "Submitter",
+            text = "Old text",
+            createdAt = "2026-08-25T02:30:00.000Z",
+        )
+        var updated: String? = null
+        var deleted = false
+        runComposeUiTest {
+            setContent {
+                AppTheme {
+                    ManageSubmissionDetailsScreen(
+                        submission = submission,
+                        labels = labels,
+                        currentUserId = 7L,
+                        loadComments = { listOf(current) },
+                        updateComment = { _, _, text ->
+                            updated = text
+                            current = current.copy(text = text)
+                            current
+                        },
+                        deleteComment = { _, _ -> deleted = true },
+                    )
+                }
+            }
+            onNode(hasScrollAction())
+                .performScrollToNode(hasTestTag(PLACE_SUBMISSION_COMMENTS_TAG))
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithTag(PLACE_SUBMISSION_COMMENT_EDIT_TAG_PREFIX + 1L)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            onNode(hasScrollAction())
+                .performScrollToNode(hasTestTag(PLACE_SUBMISSION_COMMENT_EDIT_TAG_PREFIX + 1L))
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_EDIT_TAG_PREFIX + 1L).performClick()
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_EDIT_FIELD_TAG)
+                .performTextReplacement("New text")
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_EDIT_SAVE_TAG).performClick()
+            waitUntil(timeoutMillis = 5_000) { updated == "New text" }
+            onNode(hasScrollAction())
+                .performScrollToNode(hasTestTag(PLACE_SUBMISSION_COMMENT_DELETE_TAG_PREFIX + 1L))
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_DELETE_TAG_PREFIX + 1L).performClick()
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_DELETE_CONFIRM_TAG).performClick()
+            waitUntil(timeoutMillis = 5_000) { deleted }
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_ROW_TAG_PREFIX + 1L).assertDoesNotExist()
+        }
+        assertEquals("New text", updated)
+        assertEquals(true, deleted)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun moderatorSeesDeleteButNotEditForOthersComments() {
+        val own = PlaceSubmissionCommentUi(
+            id = 1L,
+            userId = 7L,
+            authorName = "Submitter",
+            text = "Mine",
+            createdAt = "2026-08-25T02:30:00.000Z",
+        )
+        val other = PlaceSubmissionCommentUi(
+            id = 2L,
+            userId = 8L,
+            authorName = "Reviewer",
+            text = "Theirs",
+            createdAt = "2026-08-25T02:31:00.000Z",
+        )
+        runComposeUiTest {
+            setContent {
+                AppTheme {
+                    ManageSubmissionDetailsScreen(
+                        submission = submission,
+                        labels = labels,
+                        currentUserId = 7L,
+                        canModerateComments = true,
+                        loadComments = { listOf(own, other) },
+                        updateComment = { _, _, _ -> own },
+                        deleteComment = { _, _ -> },
+                    )
+                }
+            }
+            onNode(hasScrollAction())
+                .performScrollToNode(hasTestTag(PLACE_SUBMISSION_COMMENTS_TAG))
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithTag(PLACE_SUBMISSION_COMMENT_ROW_TAG_PREFIX + 2L)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            onNode(hasScrollAction())
+                .performScrollToNode(hasTestTag(PLACE_SUBMISSION_COMMENT_DELETE_TAG_PREFIX + 2L))
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_DELETE_TAG_PREFIX + 2L).assertExists()
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_EDIT_TAG_PREFIX + 2L).assertDoesNotExist()
+            onNode(hasScrollAction())
+                .performScrollToNode(hasTestTag(PLACE_SUBMISSION_COMMENT_EDIT_TAG_PREFIX + 1L))
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_EDIT_TAG_PREFIX + 1L).assertExists()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun commentsLoadFailureCanBeRetried() {
+        var attempts = 0
+        runComposeUiTest {
+            setContent {
+                AppTheme {
+                    ManageSubmissionDetailsScreen(
+                        submission = submission,
+                        labels = labels,
+                        loadComments = {
+                            attempts++
+                            if (attempts == 1) throw RuntimeException("boom")
+                            listOf(
+                                PlaceSubmissionCommentUi(
+                                    id = 1L,
+                                    userId = 8L,
+                                    authorName = "Reviewer",
+                                    text = "Loaded after retry",
+                                    createdAt = "2026-08-25T02:30:00.000Z",
+                                ),
+                            )
+                        },
+                    )
+                }
+            }
+            onNode(hasScrollAction())
+                .performScrollToNode(hasTestTag(PLACE_SUBMISSION_COMMENTS_TAG))
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithTag(PLACE_SUBMISSION_COMMENT_RETRY_TAG)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            onNodeWithTag(PLACE_SUBMISSION_COMMENT_RETRY_TAG).performClick()
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithText("Loaded after retry").fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+        assertEquals(2, attempts)
     }
 }

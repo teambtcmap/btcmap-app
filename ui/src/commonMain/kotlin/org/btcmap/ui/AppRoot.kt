@@ -23,12 +23,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.btcmap.api.addPlaceSubmissionComment
 import org.btcmap.api.deleteComment
 import org.btcmap.api.deleteEvent
 import org.btcmap.api.deletePlaceImage
+import org.btcmap.api.deletePlaceSubmissionComment
 import org.btcmap.api.editEvent
 import org.btcmap.api.getDashboard
 import org.btcmap.api.getEvent
+import org.btcmap.api.getPlaceSubmissionComments
 import org.btcmap.api.createNote
 import org.btcmap.api.getRecentPlaceImages
 import org.btcmap.api.restoreComment
@@ -40,6 +43,7 @@ import org.btcmap.api.revokeEvent
 import org.btcmap.api.searchUsers
 import org.btcmap.api.setEventStatus
 import org.btcmap.api.updatePlaceSubmission
+import org.btcmap.api.updatePlaceSubmissionComment
 import org.btcmap.api.updateUser
 import org.btcmap.api.setAreaDescription
 import org.btcmap.api.setAreaName
@@ -47,11 +51,13 @@ import org.btcmap.api.submitEvent
 import org.btcmap.api.submitPlace
 import org.btcmap.api.toEvent
 import org.btcmap.api.verifyArea
+import org.btcmap.account.canModerateComments
 import org.btcmap.account.isAdmin
 import org.btcmap.db.table.area.Area
 import org.btcmap.db.table.area.geoJsonGeometry
 import org.btcmap.db.table.event.Event
 import org.btcmap.db.table.event.EventAuthor
+import org.btcmap.db.table.user.User
 import org.btcmap.db.table.place.toMarker
 import org.btcmap.auth.OsmAuth
 import org.btcmap.i18n.getLocalizedName
@@ -163,6 +169,9 @@ fun AppRoot(
         // duplicate lands back on My events instead of resetting to the profile
         // home screen.
         var profileShowsMyEvents by rememberSaveable { mutableStateOf(false) }
+        // Same idea for the profile's My submissions page, so returning from a
+        // submission's details keeps the user on their submissions list.
+        var profileShowsMySubmissions by rememberSaveable { mutableStateOf(false) }
         val back = {
             // At the start route there is nothing left on the stack to pop, so
             // the host closes the screen instead.
@@ -186,6 +195,7 @@ fun AppRoot(
             nav.reset(AppRoute.Map)
             selectedPlaceId = null
             profileShowsMyEvents = false
+            profileShowsMySubmissions = false
             if (requested != AppRoute.Map) nav.push(requested)
             onPendingRouteConsumed()
         }
@@ -579,6 +589,7 @@ fun AppRoot(
                     onOpenAccount = {
                         if (services.settings.authorized) {
                             profileShowsMyEvents = false
+                            profileShowsMySubmissions = false
                             nav.push(AppRoute.UserProfile)
                         } else {
                             showAuth = true
@@ -664,10 +675,16 @@ fun AppRoot(
                 labels = labels,
                 onBack = {
                     profileShowsMyEvents = false
+                    profileShowsMySubmissions = false
                     back()
                 },
                 showMyEvents = profileShowsMyEvents,
                 onShowMyEventsChange = { profileShowsMyEvents = it },
+                showMySubmissions = profileShowsMySubmissions,
+                onShowMySubmissionsChange = { profileShowsMySubmissions = it },
+                onOpenSubmission = { submission ->
+                    nav.push(AppRoute.SubmissionDetails(submission))
+                },
                 onDuplicateEvent = { event ->
                     nav.push(
                         AppRoute.AddEvent(
@@ -693,6 +710,7 @@ fun AppRoot(
                     // remembered sheet does not reopen over the note's banner.
                     selectedPlaceId = null
                     profileShowsMyEvents = false
+                    profileShowsMySubmissions = false
                     mapFocus = note.lat to note.lon
                     nav.reset(AppRoute.Map)
                 },
@@ -875,12 +893,14 @@ private fun UserProfileRoute(
     onBack: () -> Unit,
     showMyEvents: Boolean,
     onShowMyEventsChange: (Boolean) -> Unit,
+    showMySubmissions: Boolean,
+    onShowMySubmissionsChange: (Boolean) -> Unit,
+    onOpenSubmission: (ManageSubmissionUi) -> Unit,
     onDuplicateEvent: (MyEventUi) -> Unit,
     onEditEvent: (MyEventUi) -> Unit,
     onOpenNoteOnMap: (MyNoteUi) -> Unit,
 ) {
     var showUploadedImages by remember { mutableStateOf(false) }
-    var showMySubmissions by remember { mutableStateOf(false) }
     var showMyNotes by remember { mutableStateOf(false) }
     var showMyComments by remember { mutableStateOf(false) }
     var showSavedPlaces by remember { mutableStateOf(false) }
@@ -903,7 +923,7 @@ private fun UserProfileRoute(
             when {
                 showUploadedImages -> showUploadedImages = false
                 showMyEvents -> onShowMyEventsChange(false)
-                showMySubmissions -> showMySubmissions = false
+                showMySubmissions -> onShowMySubmissionsChange(false)
                 showMyNotes -> showMyNotes = false
                 showMyComments -> showMyComments = false
                 showSavedPlaces -> showSavedPlaces = false
@@ -923,7 +943,7 @@ private fun UserProfileRoute(
             eventsLabels = labels.myEvents,
             submissionsLabels = labels.mySubmissions,
             notesLabels = labels.myNotes,
-            onOpenSubmissionTicket = platform::openUrl,
+            onOpenSubmission = onOpenSubmission,
             commentsLabels = labels.myComments,
             savedPlacesLabels = labels.savedPlaces,
             savedAreasLabels = labels.savedAreas,
@@ -934,7 +954,7 @@ private fun UserProfileRoute(
             showMyEvents = showMyEvents,
             onShowMyEventsChange = onShowMyEventsChange,
             showMySubmissions = showMySubmissions,
-            onShowMySubmissionsChange = { showMySubmissions = it },
+            onShowMySubmissionsChange = onShowMySubmissionsChange,
             showMyNotes = showMyNotes,
             onShowMyNotesChange = { showMyNotes = it },
             showMyComments = showMyComments,
@@ -1367,9 +1387,12 @@ private fun SubmissionDetailsRoute(
     onBack: () -> Unit,
 ) {
     val mapStyle = services.rememberMapStyle()
-    val canEdit by produceState(initialValue = false) {
-        value = withContext(ioDispatcher) { services.db.user.select()?.isAdmin() == true }
+    val currentUser by produceState<User?>(initialValue = null) {
+        value = withContext(ioDispatcher) { services.db.user.select() }
     }
+    val canEdit = currentUser?.isAdmin() == true
+    val canModerateComments = currentUser?.canModerateComments() == true
+    val currentUserId = currentUser?.id
     ScreenPage(
         title = submission.name,
         onBack = onBack,
@@ -1405,6 +1428,31 @@ private fun SubmissionDetailsRoute(
                         osmId = osmId,
                         clearOsmId = osmId == null,
                     ).toManageSubmissionUi()
+                }
+            },
+            currentUserId = currentUserId,
+            canModerateComments = canModerateComments,
+            loadComments = { submissionId ->
+                withContext(ioDispatcher) {
+                    services.api.getPlaceSubmissionComments(submissionId)
+                        .toPlaceSubmissionCommentUis(services.api)
+                }
+            },
+            addComment = { submissionId, text ->
+                withContext(ioDispatcher) {
+                    services.api.addPlaceSubmissionComment(submissionId, text)
+                        .toPlaceSubmissionCommentUi(services.api)
+                }
+            },
+            updateComment = { submissionId, commentId, text ->
+                withContext(ioDispatcher) {
+                    services.api.updatePlaceSubmissionComment(submissionId, commentId, text)
+                        .toPlaceSubmissionCommentUi(services.api)
+                }
+            },
+            deleteComment = { submissionId, commentId ->
+                withContext(ioDispatcher) {
+                    services.api.deletePlaceSubmissionComment(submissionId, commentId)
                 }
             },
         )

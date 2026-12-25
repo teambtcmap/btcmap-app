@@ -329,6 +329,19 @@ data class ManageSubmissionsLabels(
     val cancel: String = "Cancel",
     val errorTitle: String = "Error",
     val ok: String = "OK",
+    val commentsTitle: String = "Comments",
+    val commentsEmpty: String = "No comments yet",
+    val commentsFailed: String = "Couldn't load the comments",
+    val commentFieldLabel: String = "Comment",
+    val commentPlaceholder: String = "Anything that helps reviewers understand the situation…",
+    val commentAdd: String = "Add comment",
+    val commentEdit: String = "Edit comment",
+    val commentSave: String = "Save",
+    val commentCancel: String = "Cancel",
+    val commentDelete: String = "Delete",
+    val commentDeleteTitle: String = "Delete this comment?",
+    val commentDeleteMessage: String = "The comment will be hidden from everyone.",
+    val commentDeleteFailed: String = "Couldn't delete the comment",
 )
 
 /**
@@ -345,12 +358,12 @@ data class ManageSubmissionsLabels(
  * the returned list feeds both the cards and the map.
  *
  * Below [MANAGE_SUBMISSIONS_WIDE_LAYOUT_WIDTH] the cards sit in one column,
- * each with a map banner; above it the screen splits into a card rail beside
- * [overviewMap], which plots the submissions on one map and follows the card
- * selection. The rail drops the banners then, since the pane already shows
- * where the places are. Picking a card leaves only that submission's pin on the
- * map, and a click on the map drops the selection and restores the opening
- * view.
+ * each with a map banner, and tapping a card opens its details; above it the
+ * screen splits into a card rail beside [overviewMap], which plots the
+ * submissions on one map and follows the card selection. The rail drops the
+ * banners then, since the pane already shows where the places are. Picking a
+ * card leaves only that submission's pin on the map, and a click on the map
+ * drops the selection and restores the opening view.
  *
  * The list is loaded through [load], so the host owns the API call and the
  * screen stays testable. [map] renders the per-submission banner and
@@ -872,7 +885,14 @@ private fun ManageSubmissionsList(
                 labels = labels,
                 selected = submission.id == selectedId,
                 showMap = showMaps,
-                onClick = onSelect?.let { select -> { select(submission.id) } },
+                // On narrow windows the map is part of each card, so tapping
+                // the card opens its details; on wide windows the map sits
+                // beside the rail and a tap selects the card's pin instead.
+                onClick = if (showMaps) {
+                    { onOpenSubmission(submission) }
+                } else {
+                    onSelect?.let { select -> { select(submission.id) } }
+                },
                 map = map,
                 onOpenSubmission = onOpenSubmission,
             )

@@ -61,8 +61,8 @@ const val MY_SUBMISSIONS_CARD_TAG_PREFIX = "my-submissions-card-"
 /** Test tag prefix for a card's action overflow button, keyed by the submission id. */
 const val MY_SUBMISSIONS_MENU_TAG_PREFIX = "my-submissions-menu-"
 
-/** Test tag prefix for a card's view-ticket action, keyed by the submission id. */
-const val MY_SUBMISSIONS_TICKET_TAG_PREFIX = "my-submissions-ticket-"
+/** Test tag prefix for a card's details action, keyed by the submission id. */
+const val MY_SUBMISSIONS_DETAILS_TAG_PREFIX = "my-submissions-details-"
 
 /**
  * The window width at or above which the list splits off a map pane, matching
@@ -108,6 +108,38 @@ data class MySubmissionUi(
     val status: MySubmissionStatus,
     /** The review issue's URL, or null while no ticket has been created. */
     val ticketUrl: String? = null,
+    val origin: String = "",
+    val externalId: String = "",
+    val extraFields: Map<String, String> = emptyMap(),
+    val updatedAt: String? = null,
+    val closedAt: String? = null,
+    val submittedBy: Long? = null,
+    val revocationProcessed: Boolean = false,
+    val osmId: String? = null,
+)
+
+/** Maps a my-submissions row into the shared submission details model. */
+fun MySubmissionUi.toManageSubmissionUi(): ManageSubmissionUi = ManageSubmissionUi(
+    id = id,
+    origin = origin,
+    name = name,
+    category = category,
+    lat = lat,
+    lon = lon,
+    createdAt = createdAt,
+    ticketUrl = ticketUrl,
+    status = when (status) {
+        MySubmissionStatus.Pending -> ManageSubmissionStatus.Open
+        MySubmissionStatus.Closed -> ManageSubmissionStatus.Closed
+        MySubmissionStatus.Revoked -> ManageSubmissionStatus.Revoked
+    },
+    externalId = externalId,
+    extraFields = extraFields,
+    updatedAt = updatedAt,
+    closedAt = closedAt,
+    submittedBy = submittedBy,
+    revocationProcessed = revocationProcessed,
+    osmId = osmId,
 )
 
 /** The my-submissions screen's strings, so it stays resource-free. */
@@ -120,10 +152,10 @@ data class MySubmissionsLabels(
     val statusRevoked: String,
     /** Formats a submission's creation timestamp for display. */
     val date: (String) -> String,
-    /** The action that opens a submission's review ticket when it has one. */
-    val viewTicket: String,
     /** The action overflow's content description. */
     val moreActions: String,
+    /** The action opening a submission's details and comments. */
+    val details: String = "Details",
 )
 
 /**
@@ -140,18 +172,18 @@ data class MySubmissionsLabels(
  * the places are. Picking a card leaves only that submission's pin on the map,
  * and a click on the map drops the selection and restores the opening view.
  *
- * A submission with a review ticket gets an action overflow whose only item
- * opens [onOpenTicket] with the ticket URL. [map] renders the per-submission
- * banner and [overviewMap] the wide layout's map pane; the host supplies both
- * so a test can render the list without a GPU.
+ * Every submission gets an action overflow whose only item opens
+ * [onOpenSubmission]. [map] renders the per-submission banner and [overviewMap]
+ * the wide layout's map pane; the host supplies both so a test can render the
+ * list without a GPU.
  */
 @Composable
 fun MySubmissionsScreen(
     labels: MySubmissionsLabels,
     load: suspend () -> List<MySubmissionUi>,
     modifier: Modifier = Modifier,
-    /** Opens a submission's review ticket URL in the host's browser. */
-    onOpenTicket: (String) -> Unit = {},
+    /** Opens a submission's details screen, where it can be commented on. */
+    onOpenSubmission: (MySubmissionUi) -> Unit = {},
     map: @Composable (submission: MySubmissionUi, modifier: Modifier) -> Unit = { _, _ -> },
     overviewMap: @Composable (
         submissions: List<MySubmissionUi>,
@@ -233,7 +265,7 @@ fun MySubmissionsScreen(
                                 showMaps = false,
                                 selectedId = selected?.id,
                                 onSelect = { selectedId = it },
-                                onOpenTicket = onOpenTicket,
+                                onOpenSubmission = onOpenSubmission,
                                 map = map,
                                 modifier = Modifier.fillMaxSize(),
                             )
@@ -274,7 +306,7 @@ fun MySubmissionsScreen(
                             showMaps = true,
                             selectedId = null,
                             onSelect = null,
-                            onOpenTicket = onOpenTicket,
+                            onOpenSubmission = onOpenSubmission,
                             map = map,
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -294,13 +326,18 @@ private fun MySubmissionsList(
     showMaps: Boolean,
     selectedId: Long?,
     onSelect: ((Long) -> Unit)?,
-    onOpenTicket: (String) -> Unit,
+    onOpenSubmission: (MySubmissionUi) -> Unit,
     map: @Composable (submission: MySubmissionUi, modifier: Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            top = 0.dp,
+            end = 16.dp,
+            bottom = 16.dp,
+        ),
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = modifier,
     ) {
@@ -310,8 +347,15 @@ private fun MySubmissionsList(
                 labels = labels,
                 selected = submission.id == selectedId,
                 showMap = showMaps,
-                onClick = onSelect?.let { select -> { select(submission.id) } },
-                onOpenTicket = onOpenTicket,
+                // On narrow windows the map is part of each card, so tapping
+                // the card opens its details; on wide windows the map sits
+                // beside the rail and a tap selects the card's pin instead.
+                onClick = if (showMaps) {
+                    { onOpenSubmission(submission) }
+                } else {
+                    onSelect?.let { select -> { select(submission.id) } }
+                },
+                onOpenDetails = { onOpenSubmission(submission) },
                 map = map,
             )
         }
@@ -326,7 +370,7 @@ private fun MySubmissionCard(
     showMap: Boolean,
     /** Selects the card in the wide layout's map pane, or null on narrow windows. */
     onClick: (() -> Unit)?,
-    onOpenTicket: (String) -> Unit,
+    onOpenDetails: () -> Unit,
     map: @Composable (submission: MySubmissionUi, modifier: Modifier) -> Unit,
 ) {
     SubmissionCardShell(
@@ -352,12 +396,7 @@ private fun MySubmissionCard(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(
-                    start = 16.dp,
-                    top = 12.dp,
-                    end = if (submission.ticketUrl != null) 4.dp else 16.dp,
-                    bottom = 12.dp,
-                ),
+                .padding(start = 16.dp, top = 12.dp, end = 4.dp, bottom = 12.dp),
         ) {
             Column(modifier = Modifier.weight(1f).padding(end = 4.dp)) {
                 Text(
@@ -378,14 +417,12 @@ private fun MySubmissionCard(
             }
             Spacer(Modifier.width(12.dp))
             SubmissionStatusPill(status = submission.status, labels = labels)
-            submission.ticketUrl?.let { ticketUrl ->
-                Spacer(Modifier.width(8.dp))
-                SubmissionActionMenu(
-                    submission = submission,
-                    labels = labels,
-                    onViewTicket = { onOpenTicket(ticketUrl) },
-                )
-            }
+            Spacer(Modifier.width(8.dp))
+            SubmissionActionMenu(
+                submission = submission,
+                labels = labels,
+                onOpenDetails = onOpenDetails,
+            )
         }
     }
 }
@@ -399,12 +436,12 @@ internal fun submissionMetaText(
     labels.date(submission.createdAt),
 ).joinToString(" · ")
 
-/** The card's overflow: the view-ticket action behind one menu button. */
+/** The card's overflow: a single details action. */
 @Composable
 private fun SubmissionActionMenu(
     submission: MySubmissionUi,
     labels: MySubmissionsLabels,
-    onViewTicket: () -> Unit,
+    onOpenDetails: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
 
@@ -423,15 +460,15 @@ private fun SubmissionActionMenu(
             onDismissRequest = { menuOpen = false },
         ) {
             DropdownMenuItem(
-                text = { Text(labels.viewTicket) },
+                text = { Text(labels.details) },
                 leadingIcon = {
-                    MaterialSymbol(glyph = "confirmation_number", contentDescription = null)
+                    MaterialSymbol(glyph = "comment", contentDescription = null)
                 },
                 onClick = {
                     menuOpen = false
-                    onViewTicket()
+                    onOpenDetails()
                 },
-                modifier = Modifier.testTag(MY_SUBMISSIONS_TICKET_TAG_PREFIX + submission.id),
+                modifier = Modifier.testTag(MY_SUBMISSIONS_DETAILS_TAG_PREFIX + submission.id),
             )
         }
     }

@@ -216,6 +216,7 @@ internal val SR: Map<String, String> = mapOf(
         "my_events_past" to "Прошли",
         "my_events_upcoming" to "Предстојећи",
         "my_submissions" to "Моје пријаве",
+        "my_submissions_details" to "Детаљи",
         "my_submissions_empty" to "Још нисте послали ниједно место.",
         "my_submissions_failed" to "Учитавање ваших пријава није успело",
         "my_submissions_status_closed" to "Затворено",

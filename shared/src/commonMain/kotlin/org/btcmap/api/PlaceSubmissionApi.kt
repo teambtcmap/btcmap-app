@@ -140,6 +140,89 @@ suspend fun Api.updatePlaceSubmission(
     }
 }
 
+/** One comment left on a place submission while it is being reviewed. */
+data class PlaceSubmissionComment(
+    val id: Long,
+    val placeSubmissionId: Long,
+    val userId: Long,
+    val text: String,
+    val createdAt: String,
+    val updatedAt: String,
+    val deletedAt: String? = null,
+)
+
+/** Lists a place submission's non-deleted comments, oldest first. */
+suspend fun Api.getPlaceSubmissionComments(
+    placeSubmissionId: Long,
+): List<PlaceSubmissionComment> {
+    val url = buildUrl("v4", "place-submissions", "$placeSubmissionId", "comments")
+
+    return call(HttpMethod.Get, url) { body ->
+        body.toJsonArray().map { it.toPlaceSubmissionComment() }
+    }
+}
+
+/** Adds a comment to a place submission as the authenticated user. */
+suspend fun Api.addPlaceSubmissionComment(
+    placeSubmissionId: Long,
+    comment: String,
+): PlaceSubmissionComment {
+    val url = buildUrl("v4", "place-submissions", "$placeSubmissionId", "comments")
+    val req = buildJsonObject { put("comment", comment) }
+
+    return call(HttpMethod.Post, url, body = req) { body ->
+        body.toJsonObject().toPlaceSubmissionComment()
+    }
+}
+
+/** Edits the authenticated user's own comment on a place submission. */
+suspend fun Api.updatePlaceSubmissionComment(
+    placeSubmissionId: Long,
+    commentId: Long,
+    comment: String,
+): PlaceSubmissionComment {
+    val url = buildUrl(
+        "v4",
+        "place-submissions",
+        "$placeSubmissionId",
+        "comments",
+        "$commentId",
+    )
+    val req = buildJsonObject { put("comment", comment) }
+
+    return call(HttpMethod.Patch, url, body = req) { body ->
+        body.toJsonObject().toPlaceSubmissionComment()
+    }
+}
+
+/** Soft-deletes a place submission comment and returns it with `deleted_at` set. */
+suspend fun Api.deletePlaceSubmissionComment(
+    placeSubmissionId: Long,
+    commentId: Long,
+): PlaceSubmissionComment {
+    val url = buildUrl(
+        "v4",
+        "place-submissions",
+        "$placeSubmissionId",
+        "comments",
+        "$commentId",
+    )
+
+    return call(HttpMethod.Delete, url) { body ->
+        body.toJsonObject().toPlaceSubmissionComment()
+    }
+}
+
+private fun JsonObject.toPlaceSubmissionComment(): PlaceSubmissionComment = PlaceSubmissionComment(
+    id = long("id"),
+    placeSubmissionId = long("place_submission_id"),
+    userId = long("user_id"),
+    text = string("text"),
+    createdAt = string("created_at"),
+    updatedAt = string("updated_at"),
+    deletedAt = nonBlankStringOrNull("deleted_at"),
+)
+
 suspend fun Api.submitPlace(
     lat: Double,
     lon: Double,

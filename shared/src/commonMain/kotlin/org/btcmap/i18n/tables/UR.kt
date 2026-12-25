@@ -216,6 +216,7 @@ internal val UR: Map<String, String> = mapOf(
         "my_events_past" to "گزشتہ",
         "my_events_upcoming" to "آنے والے",
         "my_submissions" to "میری درخواستیں",
+        "my_submissions_details" to "تفصیلات",
         "my_submissions_empty" to "آپ نے ابھی تک کوئی مقام جمع نہیں کیا۔",
         "my_submissions_failed" to "آپ کی درخواستیں لوڈ نہیں ہو سکیں",
         "my_submissions_status_closed" to "بند",

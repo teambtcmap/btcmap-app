@@ -216,6 +216,7 @@ internal val ZH: Map<String, String> = mapOf(
         "my_events_past" to "已结束",
         "my_events_upcoming" to "即将举行",
         "my_submissions" to "我的提交",
+        "my_submissions_details" to "详情",
         "my_submissions_empty" to "你还没有提交任何地点。",
         "my_submissions_failed" to "无法加载你的提交",
         "my_submissions_status_closed" to "已关闭",

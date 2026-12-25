@@ -216,6 +216,7 @@ internal val CA: Map<String, String> = mapOf(
         "my_events_past" to "Passats",
         "my_events_upcoming" to "Pròxims",
         "my_submissions" to "Els meus enviaments",
+        "my_submissions_details" to "Detalls",
         "my_submissions_empty" to "Encara no has enviat cap lloc.",
         "my_submissions_failed" to "No s'ha pogut carregar els teus enviaments",
         "my_submissions_status_closed" to "Tancat",

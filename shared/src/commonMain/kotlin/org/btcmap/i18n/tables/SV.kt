@@ -216,6 +216,7 @@ internal val SV: Map<String, String> = mapOf(
         "my_events_past" to "Tidigare",
         "my_events_upcoming" to "Kommande",
         "my_submissions" to "Mina inskick",
+        "my_submissions_details" to "Detaljer",
         "my_submissions_empty" to "Du har inte skickat in några platser än.",
         "my_submissions_failed" to "Kunde inte läsa in dina inskick",
         "my_submissions_status_closed" to "Stängd",

@@ -216,6 +216,7 @@ internal val RO: Map<String, String> = mapOf(
         "my_events_past" to "Trecute",
         "my_events_upcoming" to "Viitoare",
         "my_submissions" to "Propunerile mele",
+        "my_submissions_details" to "Detalii",
         "my_submissions_empty" to "Nu ai trimis încă niciun loc.",
         "my_submissions_failed" to "Nu s-au putut încărca propunerile tale",
         "my_submissions_status_closed" to "Închis",

@@ -216,6 +216,7 @@ internal val SK: Map<String, String> = mapOf(
         "my_events_past" to "Minulé",
         "my_events_upcoming" to "Nadchádzajúce",
         "my_submissions" to "Moje návrhy",
+        "my_submissions_details" to "Podrobnosti",
         "my_submissions_empty" to "Zatiaľ ste neposlali žiadne miesta.",
         "my_submissions_failed" to "Nepodarilo sa načítať vaše návrhy",
         "my_submissions_status_closed" to "Uzavreté",

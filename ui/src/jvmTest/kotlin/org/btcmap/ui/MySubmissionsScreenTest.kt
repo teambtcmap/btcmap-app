@@ -219,17 +219,16 @@ class MySubmissionsScreenTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun viewTicket_opensTheTicketUrlFromTheOverflow() {
-        val ticketUrl = "https://gitea.btcmap.org/teambtcmap/btcmap-data/issues/24272"
-        val withTicket = pending.copy(ticketUrl = ticketUrl)
-        var opened: String? = null
+    fun details_opensTheSubmissionDetails() {
+        val withTicket = pending.copy(ticketUrl = "https://example.com/issues/1")
+        var opened: MySubmissionUi? = null
         runComposeUiTest {
             setContent {
                 AppTheme {
                     MySubmissionsScreen(
                         labels = labels,
                         load = { listOf(withTicket) },
-                        onOpenTicket = { opened = it },
+                        onOpenSubmission = { opened = it },
                     )
                 }
             }
@@ -239,32 +238,30 @@ class MySubmissionsScreenTest {
                     .isNotEmpty()
             }
             onNodeWithTag(MY_SUBMISSIONS_MENU_TAG_PREFIX + withTicket.id).performClick()
-            onNodeWithTag(MY_SUBMISSIONS_TICKET_TAG_PREFIX + withTicket.id).performClick()
+            onNodeWithText(labels.details).assertExists()
+            onNodeWithTag(MY_SUBMISSIONS_DETAILS_TAG_PREFIX + withTicket.id).performClick()
         }
-        assertEquals(ticketUrl, opened)
+        assertEquals(withTicket, opened)
     }
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun withoutTicket_hidesTheOverflow() {
+    fun overflowOnlyOffersDetails() {
         runComposeUiTest {
             setContent {
                 AppTheme {
                     MySubmissionsScreen(
                         labels = labels,
-                        load = { listOf(pending) },
+                        load = { listOf(pending.copy(ticketUrl = "https://example.com/issues/1")) },
                     )
                 }
             }
             waitUntil(timeoutMillis = 5_000) {
                 onAllNodesWithText("Satoshi Cafe").fetchSemanticsNodes().isNotEmpty()
             }
-            assertEquals(
-                0,
-                onAllNodesWithTag(MY_SUBMISSIONS_MENU_TAG_PREFIX + pending.id)
-                    .fetchSemanticsNodes()
-                    .size,
-            )
+            onNodeWithTag(MY_SUBMISSIONS_MENU_TAG_PREFIX + pending.id).performClick()
+            onNodeWithText(labels.details).assertExists()
+            onNodeWithText("View ticket").assertDoesNotExist()
         }
     }
 
@@ -292,5 +289,62 @@ class MySubmissionsScreenTest {
         )
 
         assertEquals("date:2026-08-25T02:25:35.917Z", meta)
+    }
+
+    @Test
+    fun convertsASubmissionIntoTheDetailsModel() {
+        val details = pending.copy(
+            origin = "user",
+            externalId = "abc",
+            extraFields = mapOf("address" to "1 Main St"),
+            updatedAt = "2026-08-25T02:30:00.917Z",
+            submittedBy = 7L,
+            revocationProcessed = true,
+            osmId = "node:333",
+        ).toManageSubmissionUi()
+
+        assertEquals(1L, details.id)
+        assertEquals("user", details.origin)
+        assertEquals("abc", details.externalId)
+        assertEquals("1 Main St", details.extraFields["address"])
+        assertEquals("2026-08-25T02:30:00.917Z", details.updatedAt)
+        assertEquals(7L, details.submittedBy)
+        assertEquals(true, details.revocationProcessed)
+        assertEquals("node:333", details.osmId)
+        assertEquals(ManageSubmissionStatus.Open, details.status)
+        assertEquals(
+            ManageSubmissionStatus.Closed,
+            closed.toManageSubmissionUi().status,
+        )
+        assertEquals(
+            ManageSubmissionStatus.Revoked,
+            revoked.toManageSubmissionUi().status,
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun narrowWindow_cardClickOpensDetails() {
+        var opened: MySubmissionUi? = null
+        runComposeUiTest {
+            setContent {
+                AppTheme {
+                    Box(Modifier.requiredSize(400.dp, 800.dp)) {
+                        MySubmissionsScreen(
+                            labels = labels,
+                            load = { listOf(pending) },
+                            onOpenSubmission = { opened = it },
+                        )
+                    }
+                }
+            }
+            waitUntil(timeoutMillis = 5_000) {
+                onAllNodesWithTag(MY_SUBMISSIONS_CARD_TAG_PREFIX + pending.id)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            onNodeWithTag(MY_SUBMISSIONS_CARD_TAG_PREFIX + pending.id).performClick()
+        }
+        assertEquals(pending, opened)
     }
 }

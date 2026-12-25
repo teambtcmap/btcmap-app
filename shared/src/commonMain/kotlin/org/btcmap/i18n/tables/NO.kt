@@ -216,6 +216,7 @@ internal val NO: Map<String, String> = mapOf(
         "my_events_past" to "Tidligere",
         "my_events_upcoming" to "Kommende",
         "my_submissions" to "Mine innsendinger",
+        "my_submissions_details" to "Detaljer",
         "my_submissions_empty" to "Du har ikke sendt inn noen steder ennå.",
         "my_submissions_failed" to "Kunne ikke laste inn innsendingene dine",
         "my_submissions_status_closed" to "Lukket",

@@ -2,6 +2,8 @@ package org.btcmap.i18n.tables
 
 // Migrated from app/src/main/res/values/strings.xml
 internal val EN: Map<String, String> = mapOf(
+        "map_profile" to "Profile",
+        "map_saved" to "Saved",
         "account" to "BTC Map Account",
         "account_created_sign_in_failed" to "Your account was created, but sign-in failed. Please sign in.",
         "activity_feed_title" to "Activity",
@@ -453,6 +455,14 @@ internal val EN: Map<String, String> = mapOf(
         "months_1" to "1 Month",
         "months_12" to "12 Months",
         "months_3" to "3 Months",
+        "map_add_heading" to "Add to the map",
+        "map_add_place_hint" to "A business that accepts Bitcoin",
+        "map_add_event_hint" to "A meetup, workshop or conference",
+        "map_add_note_hint" to "A public or private map note",
+        "map_filters" to "Filters",
+        "map_merchants" to "Businesses",
+        "map_exchanges" to "Exchanges and ATMs",
+        "map_notes" to "Notes",
         "my_events" to "My events",
         "my_events_empty" to "You haven't submitted any events yet.",
         "my_events_failed" to "Couldn't load your events",

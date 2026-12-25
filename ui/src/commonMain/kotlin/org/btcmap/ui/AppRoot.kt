@@ -133,6 +133,7 @@ fun AppRoot(
 ) {
     AppTheme(iconFont = services.iconFont) {
         val nav = rememberNavController(startRoute)
+        val mapNavigation = remember { MapNavigationState() }
         val scope = rememberCoroutineScope()
         LaunchedEffect(Unit) { registerBack { nav.pop() } }
         // The auth dialog is shown by the root, so any screen can ask for a
@@ -158,14 +159,23 @@ fun AppRoot(
         // sheet rather than dropping the selection. Saved across configuration
         // changes but not persisted, so a fresh app start begins with none.
         var selectedPlaceId by rememberSaveable { mutableStateOf<Long?>(null) }
-        // Hoisted above the route switch so returning from an event edit or
-        // duplicate lands back on My events instead of resetting to the profile
-        // home screen.
+        // Keep the selected sub-page when returning from a saved item or event editor.
+        var savedShowsAreas by rememberSaveable { mutableStateOf(false) }
         var profileShowsMyEvents by rememberSaveable { mutableStateOf(false) }
         val back = {
             // At the start route there is nothing left on the stack to pop, so
             // the host closes the screen instead.
             if (!nav.pop()) onExit()
+        }
+
+        val nearby = platform.nearbySession
+        val starter = platform.nearbyStarter
+        if (nearby != null && starter != null) NearbySetup(nearby, starter)
+        LaunchedEffect(openPlaceId) {
+            if (openPlaceId != null && nav.current != AppRoute.Map) {
+                showAuth = false
+                nav.reset(AppRoute.Map)
+            }
         }
 
         LaunchedEffect(pendingEvent) {
@@ -198,10 +208,7 @@ fun AppRoot(
         // the maps with the newly picked style.
         val mapStyle = services.rememberMapStyle()
 
-        // The system bars overlay the current screen. The map is full-bleed and
-        // can be a light style in a dark app, so its own style decides the icon
-        // tint there; every other screen paints the theme background, which
-        // already matches the platform's choice.
+        // The status bar overlays the map, whose style can differ from the app theme.
         val systemDark = isSystemInDarkTheme()
         PlatformSystemBarIcons(
             light = if (route == AppRoute.Map) {
@@ -211,13 +218,28 @@ fun AppRoot(
             },
         )
 
-        Box(
+        MainNavigation(
+            nav = nav,
+            labels = labels,
+            map = mapNavigation,
+            canOpenProfile = {
+                if (services.settings.authorized) {
+                    profileShowsMyEvents = false
+                    true
+                } else {
+                    showAuth = true
+                    false
+                }
+            },
+            lastCenter = { services.settings.mapCenterLat to services.settings.mapCenterLon },
+            onAdd = { if (services.settings.authorized) nav.push(it) else showAuth = true },
             modifier = Modifier
                 .fillMaxSize()
                 .then(if (route == AppRoute.Map) Modifier else Modifier.imePadding()),
         ) {
             when (route) {
             AppRoute.Map -> MapRoute(
+                mapNavigation = mapNavigation,
                 services = services,
                 platform = platform,
                 labels = labels,
@@ -339,6 +361,7 @@ fun AppRoot(
                     )
                 },
                 onBack = back,
+                onSubmitted = { nav.returnFromSubmission(back) },
                 initialName = route.name,
                 initialCategory = route.category,
             )
@@ -369,7 +392,7 @@ fun AppRoot(
                     if (MarkerKind.Notes !in visibleMarkerKinds) {
                         setVisibleMarkerKinds(visibleMarkerKinds + MarkerKind.Notes)
                     }
-                    back()
+                    nav.returnFromSubmission(back)
                 },
             )
 
@@ -396,6 +419,7 @@ fun AppRoot(
                     )
                 },
                 onBack = back,
+                onSubmitted = { nav.returnFromSubmission(back) },
                 initialName = route.name,
                 initialWebsite = route.website,
                 initialStartsAt = route.startsAt,
@@ -519,6 +543,17 @@ fun AppRoot(
                 onBack = back,
             )
 
+            AppRoute.Saved -> SavedRoute(
+                areas = savedShowsAreas,
+                onSelectAreas = { savedShowsAreas = it },
+                signedIn = remember(authReload) { services.settings.authorized },
+                services = services,
+                labels = labels,
+                onBack = back,
+                onShowAuth = { showAuth = true },
+                onOpen = { nav.push(it) },
+            )
+
             is AppRoute.Area -> AreaRoute(
                 services = services,
                 platform = platform,
@@ -574,6 +609,8 @@ fun AppRoot(
                     settings = services.settings,
                     db = services.db,
                     labels = labels.settings,
+                    nearby = nearby,
+                    starter = starter,
                     api = services.api,
                     onOpenAccount = {
                         if (services.settings.authorized) {

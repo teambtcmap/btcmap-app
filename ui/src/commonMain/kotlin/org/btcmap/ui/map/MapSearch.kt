@@ -13,6 +13,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.btcmap.db.Database
 import org.btcmap.db.table.area.AreaSearchProjection
+import org.btcmap.db.table.place.SearchPlace
 import org.btcmap.i18n.getLocalizedName
 import org.btcmap.i18n.getSearchableNames
 import org.btcmap.map.EVENT_ICON
@@ -105,11 +106,12 @@ fun rememberSearchResults(
     query: String,
     formatDistance: (Double) -> String,
     nominatimSearch: NominatimSearch? = null,
+    includePlace: ((SearchPlace) -> Boolean)? = null,
 ): SearchResults {
     val latestFormatDistance by rememberUpdatedState(formatDistance)
     var results by remember { mutableStateOf(SearchResults()) }
 
-    LaunchedEffect(db, state, query, nominatimSearch) {
+    LaunchedEffect(db, state, query, nominatimSearch, includePlace) {
         val trimmed = query.trim()
         if (!isSearchableQuery(trimmed)) {
             results = SearchResults()
@@ -136,6 +138,7 @@ fun rememberSearchResults(
                 referenceLat = referenceLat,
                 referenceLon = referenceLon,
                 formatDistance = latestFormatDistance,
+                includePlace = includePlace,
             )
         }
 
@@ -235,6 +238,7 @@ internal suspend fun search(
     referenceLat: Double,
     referenceLon: Double,
     formatDistance: (Double) -> String,
+    includePlace: ((SearchPlace) -> Boolean)? = null,
 ): List<SearchAdapterItem> {
     val now = Clock.System.now()
 
@@ -256,6 +260,7 @@ internal suspend fun search(
     }
 
     val places = db.place.selectBySearchString(query).mapNotNull { place ->
+        if (includePlace?.invoke(place) == false) return@mapNotNull null
         val boosted = place.isBoosted(now)
         localMatch(
             query = query,
@@ -377,7 +382,7 @@ private fun SearchAdapterItem.coordinates(): Pair<Double, Double>? = when (this)
 }
 
 /** Distance in metres between two points, on a spherical earth. */
-private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+internal fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
     val earthRadius = 6_371_000.0
     val dLat = (lat2 - lat1) * PI / 180
     val dLon = (lon2 - lon1) * PI / 180

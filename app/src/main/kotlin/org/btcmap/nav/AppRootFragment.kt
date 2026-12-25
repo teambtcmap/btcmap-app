@@ -86,6 +86,7 @@ class AppRootFragment : Fragment() {
 
     /** Registered in `onCreate`, before the fragment is STARTED, as the API requires. */
     private lateinit var photoPicker: AndroidPhotoPicker
+    private val alerts = org.btcmap.nearby.NearbyPermissions(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -141,6 +142,8 @@ class AppRootFragment : Fragment() {
                 nominatimSearch = app.nominatimSearch,
             )
             platform = AndroidAppPlatform(
+                nearbySession = app.nearby,
+                nearbyStarter = alerts,
                 activity = requireActivity() as org.btcmap.Activity,
                 photoPicker = photoPicker::pick,
                 avatarPicker = photoPicker::pickSingle,
@@ -439,6 +442,7 @@ private fun routeFromArgs(args: Bundle?): AppRoute = when (args?.getString(ARG_K
     )
     "area-admin" -> AppRoute.AreaAdmin(areaId = args.getLong(ARG_AREA_ID))
 
+    "saved" -> AppRoute.Saved
     "settings" -> AppRoute.Settings
     "manage-users" -> AppRoute.ManageUsers
     "manage-areas" -> AppRoute.ManageAreas

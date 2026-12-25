@@ -87,6 +87,7 @@ fun settingsItems(
     includeManagePlaceImages: Boolean = false,
     includeManageSubmissions: Boolean = false,
     includeAbout: Boolean = false,
+    nearby: SettingsItem.Action? = null,
 ): List<SettingsItem> = buildList {
     add(
         SettingsItem.Action(
@@ -107,6 +108,7 @@ fun settingsItems(
             icon = "language",
         )
     )
+    nearby?.let { add(it) }
     add(SettingsItem.Header("headerMap", strings.sectionMap))
     add(
         SettingsItem.Action(

@@ -62,6 +62,8 @@ internal fun AddLocationAction(
     onAddEvent: (() -> Unit)?,
     onAddNote: (() -> Unit)?,
     labels: AddLocationLabels,
+    menuLabel: String,
+    closeLabel: String,
     containerColor: Color,
     contentColor: Color,
     modifier: Modifier = Modifier,
@@ -99,7 +101,7 @@ internal fun AddLocationAction(
             ) { open ->
                 MaterialSymbol(
                     glyph = if (open) "close" else "add_location_alt",
-                    contentDescription = null,
+                    contentDescription = if (open) closeLabel else items.singleOrNull()?.label ?: menuLabel,
                 )
             }
         }

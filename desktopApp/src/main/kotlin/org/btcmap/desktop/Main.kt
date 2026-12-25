@@ -1027,6 +1027,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                             },
                             formatDistance = LABELS.formatDistance,
                             nominatimSearch = nominatimSearch,
+                            controlLabels = LABELS.mapControls,
                             searchPlaceholder = LABELS.searchHint,
                             searchEmptyMessage = LABELS.searchNoResults,
                             nominatimHeader = STRINGS["search_openstreetmap"],

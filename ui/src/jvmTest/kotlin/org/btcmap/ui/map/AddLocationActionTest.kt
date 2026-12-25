@@ -21,6 +21,7 @@ class AddLocationActionTest {
             setContent {
                 AppTheme {
                     AddLocationAction(
+                        menuLabel = "Add", closeLabel = "Close",
                         onAddPlace = { picked = "place" },
                         onAddEvent = { picked = "event" },
                         onAddNote = { picked = "note" },

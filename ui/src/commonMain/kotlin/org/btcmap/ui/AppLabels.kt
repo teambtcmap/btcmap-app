@@ -131,6 +131,7 @@ data class AppLabels(
     val savedAreas: SavedItemsLabels,
     val account: AccountLabels,
     val placeStrings: PlaceSheetStrings,
+    val mapMenu: MapMenuLabels,
     val addLocation: org.btcmap.ui.map.AddLocationLabels,
     /** The dialog the map shows when its location button cannot produce a fix. */
     val mapLocationError: LocationErrorLabels,
@@ -138,6 +139,7 @@ data class AppLabels(
     val mapContextMenu: org.btcmap.ui.map.MapContextMenuLabels,
     /** The placeholder in the map's search field. */
     val searchHint: String,
+    val mapControls: MapControlLabels,
     /** Shown when a map search has no matches. */
     val searchNoResults: String,
     /** The heading above the map search's OpenStreetMap results group. */
@@ -146,4 +148,17 @@ data class AppLabels(
     val osmAttribution: String,
     /** Formats a distance in metres for the map's search results. */
     val formatDistance: (Double) -> String,
+)
+
+/** Spoken names for controls whose visible content is an icon or initials. */
+data class MapControlLabels(
+    val showLocation: String,
+    val clearSearch: String,
+    val cancelSearch: String,
+    val upcomingEvents: (Int) -> String,
+    val close: String,
+    val settings: String,
+    val add: String,
+    val update: String,
+    val syncing: String,
 )

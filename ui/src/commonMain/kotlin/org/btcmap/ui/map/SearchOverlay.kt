@@ -50,6 +50,8 @@ import coil3.compose.SubcomposeAsyncImage
 import coil3.request.ImageRequest
 import coil3.size.Size
 import org.btcmap.search.SearchAdapterItem
+import org.btcmap.ui.MapControlLabels
+import org.btcmap.ui.MapMenuColors
 import org.btcmap.ui.MaterialSymbol
 import org.btcmap.ui.rasterizeIcon
 
@@ -62,6 +64,7 @@ import org.btcmap.ui.rasterizeIcon
 @Composable
 fun SearchOverlay(
     query: String,
+    controlLabels: MapControlLabels,
     onQueryChange: (String) -> Unit,
     results: List<SearchAdapterItem>,
     onResultClick: (SearchAdapterItem) -> Unit,
@@ -84,6 +87,7 @@ fun SearchOverlay(
      * group sits under it. The app's own name, so it is not translated.
      */
     localHeader: String = "BTC Map",
+    filterAction: (@Composable () -> Unit)? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -94,6 +98,7 @@ fun SearchOverlay(
     // and centres itself, so the search field and its results do the same; the
     // host aligns this column to the top centre.
     Column(modifier = modifier.widthIn(max = BottomSheetDefaults.SheetMaxWidth)) {
+        val fieldColor = if (filterAction != null) MapMenuColors.surface else MaterialTheme.colorScheme.surfaceContainerHigh
         TextField(
             value = query,
             onValueChange = onQueryChange,
@@ -115,7 +120,10 @@ fun SearchOverlay(
                                 }
                             },
                         ) {
-                            MaterialSymbol(glyph = "close", contentDescription = null)
+                            MaterialSymbol(
+                                glyph = "close",
+                                contentDescription = if (query.isEmpty()) controlLabels.cancelSearch else controlLabels.clearSearch,
+                            )
                         }
                     }
                     // The settings action lives inside the field, as the
@@ -124,24 +132,31 @@ fun SearchOverlay(
                     // and its results have room; de-focusing with a live query
                     // must not bring it back over the results.
                     if (!isFocused && !active) {
+                        filterAction?.invoke()
                         actions?.onSettings?.let { onSettings ->
                             IconButton(onClick = onSettings) {
-                                MaterialSymbol(glyph = "settings", contentDescription = null)
+                                MaterialSymbol(glyph = "settings", contentDescription = controlLabels.settings)
                             }
                         }
                     }
                 }
             },
-            placeholder = { Text(placeholder) },
+            placeholder = {
+                Text(
+                    placeholder,
+                    style = if (filterAction != null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             shape = searchFieldShape,
-            // Material 3's search bar is a filled container with no indicator;
-            // the field floats over the map, so it has an opaque surface behind
-            // it plus a shadow and hairline outline so its pale light-mode fill
-            // still separates from light map tiles.
+            // Material 3's search bar is a filled container with no outline or
+            // indicator; the field floats over the map, so it also needs an
+            // opaque surface behind it.
             colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                focusedContainerColor = fieldColor,
+                unfocusedContainerColor = fieldColor,
+                disabledContainerColor = fieldColor,
                 focusedIndicatorColor = Color.Transparent,
                 unfocusedIndicatorColor = Color.Transparent,
                 disabledIndicatorColor = Color.Transparent,

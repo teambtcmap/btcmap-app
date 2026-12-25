@@ -352,7 +352,7 @@ class PlaceSheetTest {
                 }
             }
             onNodeWithText("Open in browser").assertDoesNotExist()
-            onNodeWithTag(PLACE_OVERFLOW_TAG).performClick()
+            onNodeWithContentDescription("More actions").performClick()
             onNodeWithText("Open in browser").assertIsDisplayed()
         }
     }
@@ -473,6 +473,7 @@ class PlaceSheetTest {
 
     private fun strings() = PlaceSheetStrings(
         directions = "Directions",
+        moreActions = "More actions",
         openFullScreen = "Open full screen",
         share = "Share",
         viewOnBtcmap = "Open in browser",

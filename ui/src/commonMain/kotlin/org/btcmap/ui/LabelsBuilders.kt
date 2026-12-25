@@ -117,6 +117,7 @@ fun placeSheetStrings(
     formatDate: (String) -> String = { it },
 ): PlaceSheetStrings = PlaceSheetStrings(
     directions = strings["directions"],
+    moreActions = strings["more_actions"],
     openFullScreen = strings["event_open_full_screen"],
     share = strings["share"],
     viewOnBtcmap = strings["view_on_btcmap"],

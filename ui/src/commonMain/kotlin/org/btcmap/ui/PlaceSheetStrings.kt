@@ -6,6 +6,7 @@ package org.btcmap.ui
  */
 data class PlaceSheetStrings(
     val directions: String,
+    val moreActions: String,
     val openFullScreen: String,
     val share: String,
     val viewOnBtcmap: String,

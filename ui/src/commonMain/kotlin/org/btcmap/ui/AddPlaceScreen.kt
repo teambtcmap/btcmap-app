@@ -144,6 +144,7 @@ fun AddPlaceScreen(
     palette: MarkerPalette,
     submit: suspend (AddPlaceDraft) -> Unit,
     onBack: () -> Unit,
+    onSubmitted: () -> Unit = onBack,
     /** Pre-fills the form when the place is submitted from a basemap POI. */
     initialName: String = "",
     initialCategory: String = "",
@@ -289,7 +290,7 @@ fun AddPlaceScreen(
 
         if (showSubmittedDialog) {
             AlertDialog(
-                onDismissRequest = onBack,
+                onDismissRequest = onSubmitted,
                 icon = {
                     MaterialSymbol(
                         glyph = "check_circle",
@@ -300,7 +301,7 @@ fun AddPlaceScreen(
                 title = { Text(labels.submitted) },
                 text = { Text(labels.submittedMessage) },
                 confirmButton = {
-                    TextButton(onClick = onBack) {
+                    TextButton(onClick = onSubmitted) {
                         Text(labels.backToMap)
                     }
                 },

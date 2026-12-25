@@ -364,6 +364,7 @@ fun AddEventScreen(
     palette: MarkerPalette,
     submit: suspend (AddEventDraft) -> Unit,
     onBack: () -> Unit,
+    onSubmitted: () -> Unit = onBack,
     initialName: String = "",
     initialWebsite: String = "",
     initialStartsAt: LocalDateTime? = null,
@@ -536,7 +537,7 @@ fun AddEventScreen(
                                     return@launch
                                 }
                                 busy = false
-                                onBack()
+                                onSubmitted()
                             }
                         },
                         dateTimePicker = dateTimePicker,

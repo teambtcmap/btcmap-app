@@ -7,6 +7,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -35,6 +38,9 @@ import kotlinx.coroutines.flow.first
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -215,6 +221,8 @@ fun MapScreen(
     globeMode: Boolean = true,
     iconFont: FontFamily?,
     placeSheetStrings: PlaceSheetStrings,
+    mapNavigation: MapNavigationState? = null,
+    filterAction: (@Composable () -> Unit)? = null,
     searchActions: SearchActions? = null,
     /**
      * Creates a place at the map centre, if the host can. The map supplies the
@@ -425,6 +433,7 @@ fun MapScreen(
      */
     nominatimSearch: NominatimSearch? = null,
     /** The placeholder in the map's search field. */
+    controlLabels: MapControlLabels,
     searchPlaceholder: String,
     /** Shown when the map search matches nothing. */
     searchEmptyMessage: String,
@@ -774,6 +783,13 @@ fun MapScreen(
     }
 
     val areas = rememberMapAreas(state, db, reloadKey)
+    if (mapNavigation != null) {
+        // Capture the live centre on Add even if the debounced camera save has not fired.
+        DisposableEffect(mapNavigation, state) {
+            mapNavigation.center = { state.cameraPosition.center.let { it.latitude to it.longitude } }
+            onDispose { mapNavigation.detach() }
+        }
+    }
 
     // The host may want to remember where the user left the map. The callback is
     // read through a live state so a recomposition that hands over a new lambda
@@ -1110,6 +1126,9 @@ fun MapScreen(
                     onOpenUrl = onOpenUrl,
                 )
             }
+            // The navigation bar already clears the system gesture area.
+            val attributionBottom = if (mapNavigation == null) 32.dp else 20.dp
+            val controlsBottom = attributionBottom + 20.dp
             if (showAttribution) {
                 Text(
                     text = attributionText,
@@ -1117,7 +1136,7 @@ fun MapScreen(
                     fontSize = 11.sp,
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = ATTRIBUTION_BOTTOM),
+                        .padding(bottom = attributionBottom),
                 )
             }
             // The map's own controls wear the app's configurable button colours,
@@ -1132,7 +1151,7 @@ fun MapScreen(
                 verticalArrangement = Arrangement.spacedBy(MAP_CONTROLS_GAP),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 24.dp, bottom = MAP_CONTROLS_BOTTOM),
+                    .padding(end = 24.dp, bottom = controlsBottom),
             ) {
                 // The compass heads the column, above the area chips, and fades
                 // in only once the camera turns off north. It is drawn here
@@ -1160,6 +1179,7 @@ fun MapScreen(
                     areas = areas,
                     apiUrl = apiUrl,
                     palette = areaChipPalette,
+                    upcomingEvents = controlLabels.upcomingEvents,
                     onAreaClick = { onSelectArea(it.id) },
                 )
                 onOpenInfra?.let { openInfra ->
@@ -1214,6 +1234,8 @@ fun MapScreen(
                     }
                 }
                 AddLocationAction(
+                    menuLabel = controlLabels.add,
+                    closeLabel = controlLabels.close,
                     onAddPlace = currentOnAddPlace?.let { createPlace ->
                         {
                             state.cameraPosition.center.let { centre ->
@@ -1277,7 +1299,7 @@ fun MapScreen(
                         .size(AREA_CHIP_SIZE)
                         .mapCircleControlChrome(),
                 ) {
-                    MaterialSymbol(glyph = "my_location", contentDescription = null)
+                    MaterialSymbol(glyph = "my_location", contentDescription = controlLabels.showLocation)
                 }
             }
             locationError?.let { failure ->
@@ -1342,7 +1364,7 @@ fun MapScreen(
                     // The filter buttons' touch targets extend 4dp below their
                     // circles, so lift the group by that much to line their
                     // visual bottoms up with the round buttons on the right.
-                    .padding(start = 24.dp, bottom = MAP_CONTROLS_BOTTOM - FILTER_BUTTON_INSET),
+                    .padding(start = 24.dp, bottom = controlsBottom - FILTER_BUTTON_INSET),
             ) {
                 if (syncVisible) {
                     val transition = rememberInfiniteTransition()
@@ -1355,18 +1377,17 @@ fun MapScreen(
                             animation = tween(durationMillis = 1000, easing = LinearEasing),
                         ),
                     )
-                    FilledTonalIconButton(
-                        onClick = {},
-                        colors = controlColors,
-                        // The sync indicator is dimmed, as the Views button was,
-                        // so it reads as a status rather than a control.
-                        modifier = Modifier
-                            .alpha(0.3f)
-                            .mapCircleControlChrome(FILTER_BUTTON_INSET),
+                    // Sync is a status. It should not expose an empty click action.
+                    Box(
+                        Modifier.size(48.dp).padding(4.dp).alpha(0.3f)
+                            .semantics { liveRegion = LiveRegionMode.Polite }
+                            .background(areaChipPalette.buttonBackground, CircleShape),
+                        contentAlignment = Alignment.Center,
                     ) {
                         MaterialSymbol(
                             glyph = "sync",
-                            contentDescription = null,
+                            contentDescription = controlLabels.syncing,
+                            tint = areaChipPalette.buttonIcon,
                             modifier = Modifier.rotate(angle),
                         )
                     }
@@ -1379,16 +1400,18 @@ fun MapScreen(
                     ) {
                         MaterialSymbol(
                             glyph = "warning",
-                            contentDescription = null,
+                            contentDescription = controlLabels.update,
                             tint = MaterialTheme.colorScheme.error,
                         )
                     }
                 }
-                MarkerFilterButtons(
-                    visible = visibleMarkerKinds,
-                    onToggle = { kind -> onMarkerKindsChange(visibleMarkerKinds.toggled(kind)) },
-                    palette = areaChipPalette,
-                )
+                if (filterAction == null) {
+                    MarkerFilterButtons(
+                        visible = visibleMarkerKinds,
+                        onToggle = { kind -> onMarkerKindsChange(visibleMarkerKinds.toggled(kind)) },
+                        palette = areaChipPalette,
+                    )
+                }
             }
             SearchOverlay(
                 query = searchQuery,
@@ -1399,6 +1422,8 @@ fun MapScreen(
                 boostedMarkerColor = palette.boostedMarkerBackground,
                 onResultClick = onSearchResultClick,
                 actions = searchActions,
+                filterAction = filterAction,
+                controlLabels = controlLabels,
                 placeholder = searchPlaceholder,
                 emptyMessage = searchEmptyMessage,
                 nominatimResults = searchResults.nominatim,
@@ -1427,15 +1452,6 @@ fun MapScreen(
         }
     }
 }
-
-/** How far the attribution line sits above the bottom of the map. */
-private val ATTRIBUTION_BOTTOM = 32.dp
-
-/**
- * How far the side panels sit above the bottom: just clear of the attribution
- * line, as the Views button groups did before the map swap.
- */
-private val MAP_CONTROLS_BOTTOM = ATTRIBUTION_BOTTOM + 20.dp
 
 /** The zoom a host-supplied map target is shown at. */
 private const val OPEN_ZOOM = 16.0

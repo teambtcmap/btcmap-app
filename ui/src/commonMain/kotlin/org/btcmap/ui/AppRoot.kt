@@ -132,7 +132,16 @@ fun AppRoot(
     modifier: Modifier = Modifier,
 ) {
     AppTheme(iconFont = services.iconFont) {
+        // The back stack is in memory. Restore a paid boost above the map on
+        // recreation without storing an invoice or triggering another sync.
+        var paidPlace by rememberSaveable { mutableStateOf<Long?>(null) }
         val nav = rememberNavController(startRoute)
+        remember(nav) {
+            val id = paidPlace
+            if (id != null && startRoute == AppRoute.Map && pendingEvent == null && pendingRoute == null && openPlaceId == null) {
+                nav.push(AppRoute.Boost(id, ""))
+            }
+        }
         val scope = rememberCoroutineScope()
         LaunchedEffect(Unit) { registerBack { nav.pop() } }
         // The auth dialog is shown by the root, so any screen can ask for a
@@ -192,7 +201,10 @@ fun AppRoot(
         // The keyboard inset is applied to every screen except the map: the map
         // is full-bleed and moving its top edge would shift the camera.
         val route = nav.current
-        LaunchedEffect(route) { onRouteChanged(route) }
+        LaunchedEffect(route) {
+            if (route !is AppRoute.Boost || route.placeId != paidPlace) paidPlace = null
+            onRouteChanged(route)
+        }
         // Resolved from the current setting on every recomposition of the root,
         // so returning from the settings screen after a style change rebuilds
         // the maps with the newly picked style.
@@ -276,9 +288,10 @@ fun AppRoot(
                     onPay = platform::openLightningWallet,
                     onCopy = { platform.copyBolt11(labels.boostPaymentRequest, it) },
                     onBack = back,
+                    confirmed = paidPlace == route.placeId,
                     onPosted = {
-                        platform.showMessage(labels.boost.active)
-                        back()
+                        paidPlace = route.placeId
+                        services.syncController.start()
                     },
                 )
             }

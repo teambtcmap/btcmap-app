@@ -2,6 +2,7 @@ package org.btcmap.i18n.tables
 
 // Migrated from app/src/main/res/values-hu/strings.xml
 internal val HU: Map<String, String> = mapOf(
+        "boost_thanks" to "Köszönjük, hogy támogatod a BTC Mapet! A kiemeléssel segíted a nyílt forráskódú projekt finanszírozását.",
         "account" to "BTC Map-fiók",
         "account_created_sign_in_failed" to "A fiókod létrejött, de a bejelentkezés nem sikerült. Kérjük, jelentkezz be.",
         "activity_feed_title" to "Aktivitás",

@@ -1359,6 +1359,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                 api = api,
                                 placeId = paymentPlace?.first ?: 0L,
                                 labels = BOOST_LABELS,
+                                onPosted = { syncManager.start() },
                                 onPay = { openUrl("lightning:$it") },
                                 onCopy = { copyToClipboard(it) },
                                 onBack = { nav.pop() },

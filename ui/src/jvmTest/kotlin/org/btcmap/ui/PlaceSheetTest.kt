@@ -20,16 +20,12 @@ import kotlin.test.assertEquals
 import org.btcmap.db.table.place.Place
 import kotlin.time.Instant
 
-/**
- * The place body's photo row: the strip always draws at the same height, with
- * the squared add tile last, so photos arriving after the sheet opens do not
- * change the row's height.
- */
+/** Shared sheet actions, gallery and standalone details. */
 @OptIn(ExperimentalTestApi::class)
 class PlaceSheetTest {
 
     @Test
-    fun withoutPhotos_showsSingleAddTile() {
+    fun withoutPhotos_showsLabelledAddPhotoAction() {
         runComposeUiTest {
             setContent {
                 AppTheme {
@@ -43,6 +39,7 @@ class PlaceSheetTest {
                     )
                 }
             }
+            onNodeWithText("Add photo").assertExists()
             onNodeWithTag(PLACE_ADD_PHOTO_TAG).assertExists()
             onNodeWithTag(PLACE_PHOTO_PLACEHOLDER_TAG).assertDoesNotExist()
             onAllNodesWithTag(PLACE_PHOTO_TAG_PREFIX + 0).assertCountEquals(0)
@@ -50,7 +47,7 @@ class PlaceSheetTest {
     }
 
     @Test
-    fun withPhotos_hidesThePlaceholderAndShowsTheStrip() {
+    fun withPhotos_showsTheStripAndAddTile() {
         runComposeUiTest {
             setContent {
                 AppTheme {
@@ -67,8 +64,7 @@ class PlaceSheetTest {
             onNodeWithTag(PLACE_PHOTO_TAG_PREFIX + 0).assertExists()
             // The add affordance stays as the strip's trailing tile.
             onNodeWithTag(PLACE_ADD_PHOTO_TAG).assertExists()
-            // The stand-in goes away once there are real photos.
-            onNodeWithTag(PLACE_PHOTO_PLACEHOLDER_TAG).assertDoesNotExist()
+            onNodeWithText("Add photo").assertDoesNotExist()
         }
     }
 
@@ -111,12 +107,14 @@ class PlaceSheetTest {
                 }
             }
             onNodeWithTag(PLACE_PHOTO_TAG_PREFIX + 0).assertDoesNotExist()
+            onNodeWithText("Add photo").assertExists()
             onNodeWithTag(PLACE_ADD_PHOTO_TAG).assertExists()
 
             runOnIdle { photos.value = listOf(photo(0)) }
             waitUntil(timeoutMillis = 5_000) {
                 onAllNodesWithTag(PLACE_PHOTO_TAG_PREFIX + 0).fetchSemanticsNodes().isNotEmpty()
             }
+            onNodeWithText("Add photo").assertDoesNotExist()
             onNodeWithTag(PLACE_PHOTO_TAG_PREFIX + 0).assertExists()
             onNodeWithTag(PLACE_ADD_PHOTO_TAG).assertExists()
         }
@@ -139,6 +137,8 @@ class PlaceSheetTest {
                     )
                 }
             }
+            onNodeWithTag(PLACE_FULL_SCREEN_TAG).assertDoesNotExist()
+            onNodeWithContentDescription("More actions").performClick()
             onNodeWithTag(PLACE_FULL_SCREEN_TAG).performClick()
         }
         assertEquals(true, expanded)
@@ -146,6 +146,7 @@ class PlaceSheetTest {
 
     @Test
     fun headerActions_offerDirectionsSaveAndShare() {
+        val saved = mutableStateOf(false)
         val actions = mutableListOf<PlaceAction>()
         runComposeUiTest {
             setContent {
@@ -154,14 +155,22 @@ class PlaceSheetTest {
                         place = place(),
                         comments = emptyList(),
                         photos = emptyList(),
-                        bookmarked = false,
+                        bookmarked = saved.value,
                         strings = strings(),
                         onAction = { actions += it },
                     )
                 }
             }
+            onNodeWithText("Directions").assertIsDisplayed()
+            onNodeWithText("Save").assertIsDisplayed()
+            onNodeWithText("Share").assertIsDisplayed()
             onNodeWithTag(PLACE_DIRECTIONS_TAG).performClick()
             onNodeWithTag(PLACE_WATCH_TAG).performClick()
+            // Reflect the confirmed result, not a tap that might still require sign-in.
+            onNodeWithText("Save").assertIsDisplayed()
+            runOnIdle { saved.value = true }
+            onNodeWithText("Saved").assertIsDisplayed()
+            onNodeWithText("Save").assertDoesNotExist()
             onNodeWithTag(PLACE_SHARE_TAG).performClick()
         }
         assertEquals(
@@ -188,8 +197,12 @@ class PlaceSheetTest {
             }
             onAllNodesWithTag(PLACE_ADD_COMMENT_TAG).assertCountEquals(1)
             onNodeWithTag(PLACE_ADD_COMMENT_TAG).performClick()
+            onNodeWithTag(PLACE_BOOST_TAG).performClick()
+            onNodeWithTag(PLACE_REPORT_TAG).assertDoesNotExist()
+            onNodeWithTag(PLACE_OVERFLOW_TAG).performClick()
+            onNodeWithTag(PLACE_REPORT_TAG).performClick()
         }
-        assertEquals(listOf(PlaceAction.AddComment), actions)
+        assertEquals(listOf(PlaceAction.AddComment, PlaceAction.Boost, PlaceAction.Report), actions)
     }
 
     @Test
@@ -358,7 +371,7 @@ class PlaceSheetTest {
     }
 
     @Test
-    fun narrowHeader_hidesTheActionsBehindTheOverflow() {
+    fun narrowHeader_keepsTheActionsOnTheirOwnRow() {
         val actions = mutableListOf<PlaceAction>()
         var expanded = false
         runComposeUiTest {
@@ -378,22 +391,20 @@ class PlaceSheetTest {
                 }
             }
             onNodeWithTag(PLACE_FULL_SCREEN_TAG).assertDoesNotExist()
-            onNodeWithTag(PLACE_DIRECTIONS_TAG).assertDoesNotExist()
-            onNodeWithTag(PLACE_WATCH_TAG).assertDoesNotExist()
-            onNodeWithTag(PLACE_SHARE_TAG).assertDoesNotExist()
+            onNodeWithTag(PLACE_DIRECTIONS_TAG).assertExists()
+            onNodeWithTag(PLACE_WATCH_TAG).assertExists()
+            onNodeWithTag(PLACE_SHARE_TAG).assertExists()
             onNodeWithTag(PLACE_OVERFLOW_TAG).performClick()
             onNodeWithText("Open full screen").performClick()
-            onNodeWithTag(PLACE_OVERFLOW_TAG).performClick()
-            onNodeWithText("Directions").performClick()
-            onNodeWithTag(PLACE_OVERFLOW_TAG).performClick()
-            onNodeWithText("Share").performClick()
+            onNodeWithTag(PLACE_DIRECTIONS_TAG).performClick()
+            onNodeWithTag(PLACE_SHARE_TAG).performClick()
         }
         assertEquals(true, expanded)
         assertEquals(listOf(PlaceAction.Directions, PlaceAction.Share), actions)
     }
 
     @Test
-    fun header_keepsTheActionsThatFitBesideTheTitle() {
+    fun header_preservesRoomForLongTitles() {
         runComposeUiTest {
             setContent {
                 AppTheme {
@@ -489,8 +500,13 @@ class PlaceSheetTest {
         boost = "Boost",
         commentsTitle = { "Comments ($it)" },
         comment = "Comment",
-        watch = "Watch",
-        unwatch = "Unwatch",
+        save = "Save",
+        saved = "Saved",
+        removeSaved = "Remove from saved places",
+        close = "Close",
+        moreActions = "More actions",
+        collapse = "Collapse",
+        lastVerified = { "Last verified $it" },
         addPhoto = "Add photo",
         uploadedBy = { "Uploaded by $it" },
         deletePhoto = "Delete photo",

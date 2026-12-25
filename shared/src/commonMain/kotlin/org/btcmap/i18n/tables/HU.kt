@@ -2,6 +2,13 @@ package org.btcmap.i18n.tables
 
 // Migrated from app/src/main/res/values-hu/strings.xml
 internal val HU: Map<String, String> = mapOf(
+        "scan_lightning_invoice" to "Olvasd be egy Lightning-tárcával",
+        "pay_with_lightning" to "Fizetés Lightninggal",
+        "pay_in_wallet" to "Fizetés tárcával",
+        "copy_lightning_invoice" to "Lightning-számla másolása",
+        "boost_with_lightning" to "Kiemelés Lightninggal",
+        "remove_saved_place" to "Eltávolítás a mentett helyek közül",
+        "place_saved" to "Mentve",
         "account" to "BTC Map-fiók",
         "account_created_sign_in_failed" to "A fiókod létrejött, de a bejelentkezés nem sikerült. Kérjük, jelentkezz be.",
         "activity_feed_title" to "Aktivitás",

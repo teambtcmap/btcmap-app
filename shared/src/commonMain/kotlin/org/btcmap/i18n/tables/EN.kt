@@ -2,6 +2,8 @@ package org.btcmap.i18n.tables
 
 // Migrated from app/src/main/res/values/strings.xml
 internal val EN: Map<String, String> = mapOf(
+        "remove_saved_place" to "Remove from saved places",
+        "place_saved" to "Saved",
         "account" to "BTC Map Account",
         "account_created_sign_in_failed" to "Your account was created, but sign-in failed. Please sign in.",
         "activity_feed_title" to "Activity",
@@ -86,6 +88,7 @@ internal val EN: Map<String, String> = mapOf(
         "boost_description" to "Make this merchant stand out in Bitcoin orange on the map, shine in the search results, and be discovered in the exclusive boosted locations section!\n\nThe fee is used to support the BTC Map open source project and continue its development.",
         "boost_duration" to "Boost Duration",
         "boost_merchant" to "Boost Merchant",
+        "boost_with_lightning" to "Boost with Lightning",
         "boosted" to "Boosted",
         "boosted_marker_background" to "Boosted marker background",
         "boosted_marker_icon" to "Boosted marker icon",
@@ -144,6 +147,7 @@ internal val EN: Map<String, String> = mapOf(
         "confirm_password" to "Confirm password",
         "copied_to_clipboard" to "Copied to clipboard",
         "copy" to "Copy",
+        "copy_lightning_invoice" to "Copy Lightning invoice",
         "copy_coordinates" to "Copy coordinates",
         "could_not_check_for_updates" to "Couldn't check for updates.",
         "could_not_download_update" to "Couldn't download the update.",
@@ -544,6 +548,9 @@ internal val EN: Map<String, String> = mapOf(
         "password_min_length" to "At least %1\$d characters",
         "passwords_do_not_match" to "Passwords don't match",
         "pay" to "Pay",
+        "pay_in_wallet" to "Pay in wallet",
+        "pay_with_lightning" to "Pay with Lightning",
+        "scan_lightning_invoice" to "Scan with a Lightning wallet",
         "photo_removed" to "Profile photo deleted",
         "photo_updated" to "Profile photo updated",
         "place_link_copied" to "Place link copied to clipboard",

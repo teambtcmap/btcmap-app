@@ -3243,6 +3243,7 @@ private fun renderScreen(spec: String) {
                     "payment" -> InvoicePaymentSection(
                         invoice = PaymentInvoice(id = "demo", bolt11 = "lnbc1u1p3exampleinvoice"),
                         labels = INVOICE_SECTION_LABELS,
+                        summary = org.btcmap.ui.formatSat(100),
                         onPay = {},
                         onCopy = {},
                         onStartOver = {},

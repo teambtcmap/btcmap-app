@@ -7,27 +7,32 @@ import kotlinx.datetime.DateTimePeriod
 import kotlin.time.Clock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.requiredHeight
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.material3.SheetValue
+import org.btcmap.api.PlaceHistoryItem
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import coil3.compose.AsyncImage
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.width
@@ -41,8 +46,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SheetValue
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -55,19 +59,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import org.btcmap.api.PlaceHistoryItem
 import org.btcmap.comment.CommentsAdapterItem
 import org.btcmap.db.table.place.Place
 import org.btcmap.i18n.getLocalizedName
@@ -190,6 +191,14 @@ fun PlaceSheet(
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
+            containerColor = PlaceColors.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            dragHandle = {
+                Box(
+                    Modifier.padding(vertical = 12.dp).size(42.dp, 5.dp)
+                        .background(MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(3.dp)),
+                )
+            },
         ) {
             BoxWithConstraints {
                 val minHeight = if (maxHeight.value.isFinite()) maxHeight else 0.dp
@@ -227,6 +236,7 @@ fun PlaceSheet(
                     previewMap = animatedPreviewMap,
                     onOpenFullScreen = onOpenFullScreen,
                     showHeader = true,
+                    onDismiss = onDismiss,
                     addingPhoto = addingPhoto,
                     shareConfirmation = shareConfirmation,
                     showComments = false,
@@ -297,6 +307,7 @@ fun PlaceDetails(
     /** Opens the place as its own screen; null draws no expand action. */
     onOpenFullScreen: (() -> Unit)? = null,
     showHeader: Boolean = true,
+    onDismiss: (() -> Unit)? = null,
     /** Whether a photo upload is running, so the add affordance is busy. */
     addingPhoto: Boolean = false,
     /**
@@ -305,14 +316,21 @@ fun PlaceDetails(
      * shows nothing, as on Android, where share opens the chooser.
      */
     shareConfirmation: String? = null,
+    /**
+     * Whether the header lays its overflow actions out inline (below the header)
+     * instead of in a dropdown. The desktop needs this: a popup inside the
+     * sheet's dialog layer is positioned against the window, not the sheet, so a
+     * dropdown opens at the sheet's edge rather than under its button.
+     */
+    overflowInline: Boolean = false,
     /** Whether the body scrolls itself; the standalone screen supplies its own scroll in compact layouts. */
     scrollable: Boolean = true,
     /** Whether the comments section is drawn here; the standalone screen renders them in its own tab. */
     showComments: Boolean = true,
-    /** Extra content drawn below the details, such as the sheet's comments and activity tabs. */
     footer: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    var overflowExpanded by remember { mutableStateOf(false) }
     var shareConfirmed by remember { mutableStateOf(false) }
 
     // The confirmation is transient: show it, then drop it after a moment.
@@ -330,117 +348,58 @@ fun PlaceDetails(
             .padding(bottom = 32.dp),
     ) {
         if (showHeader) {
-            val shareAction = {
-                onAction(PlaceAction.Share)
-                if (shareConfirmation != null) shareConfirmed = true
-            }
-            val overflowAction: (PlaceAction) -> Unit = { action ->
-                if (action == PlaceAction.Share) shareAction() else onAction(action)
-            }
-            // The header's own width decides how many actions fit beside the
-            // title. The title stays on one line, the actions that fit stay
-            // inline, and the rest collapse into the overflow menu.
-            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                val title = place.getLocalizedName()
-                val titleStyle = MaterialTheme.typography.headlineSmall
-                val textMeasurer = rememberTextMeasurer()
-                val density = LocalDensity.current
-                val headerActions = remember(onOpenFullScreen != null) {
-                    buildList {
-                        add(PlaceHeaderAction.Directions)
-                        add(PlaceHeaderAction.ToggleBookmark)
-                        add(PlaceHeaderAction.Share)
-                        if (onOpenFullScreen != null) add(PlaceHeaderAction.FullScreen)
-                    }
-                }
-                val titleWidthPx = remember(title, titleStyle, textMeasurer) {
-                    textMeasurer.measure(
-                        text = AnnotatedString(title),
-                        style = titleStyle,
-                        maxLines = 1,
-                        softWrap = false,
-                    ).size.width
-                }
-                val horizontalPaddingPx = with(density) { 24.dp.roundToPx() }
-                // The overflow button always occupies one action slot.
-                val actionWidthPx = with(density) { 48.dp.roundToPx() }
-                val availableForActionsPx =
-                    constraints.maxWidth - horizontalPaddingPx - titleWidthPx - actionWidthPx
-                val visibleCount = if (actionWidthPx > 0) {
-                    (availableForActionsPx / actionWidthPx).coerceIn(0, headerActions.size)
-                } else {
-                    0
-                }
-                val visibleActions = headerActions.take(visibleCount).toSet()
-                val hiddenActions = headerActions.filterNot { it in visibleActions }.toSet()
-                // BoxWithConstraints is a Box, so the header row and anything
-                // below it need a Column to stack in.
-                Column {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(start = 16.dp, end = 8.dp),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 8.dp),
+            ) {
+                PlaceHeading(place, strings, showName = true, modifier = Modifier.weight(1f))
+                if (overflowInline) {
+                    IconButton(
+                        onClick = { overflowExpanded = !overflowExpanded },
+                        modifier = Modifier.testTag(PLACE_OVERFLOW_TAG),
                     ) {
-                        Text(
-                            text = title,
-                            style = titleStyle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        // Directions, save and share are the actions worth a
-                        // toolbar tap; the rest stay in the overflow menu.
-                        if (PlaceHeaderAction.Directions in visibleActions) {
-                            IconButton(
-                                onClick = { onAction(PlaceAction.Directions) },
-                                modifier = Modifier.testTag(PLACE_DIRECTIONS_TAG),
-                            ) {
-                                MaterialSymbol(
-                                    glyph = "directions",
-                                    contentDescription = strings.directions,
-                                )
-                            }
-                        }
-                        if (PlaceHeaderAction.ToggleBookmark in visibleActions) {
-                            IconButton(
-                                onClick = { onAction(PlaceAction.ToggleBookmark) },
-                                modifier = Modifier.testTag(PLACE_WATCH_TAG),
-                            ) {
-                                MaterialSymbol(
-                                    glyph = if (bookmarked) "bookmark_remove" else "bookmark_add",
-                                    contentDescription = if (bookmarked) strings.unwatch else strings.watch,
-                                )
-                            }
-                        }
-                        if (PlaceHeaderAction.Share in visibleActions) {
-                            IconButton(
-                                onClick = shareAction,
-                                modifier = Modifier.testTag(PLACE_SHARE_TAG),
-                            ) {
-                                MaterialSymbol(glyph = "share", contentDescription = strings.share)
-                            }
-                        }
-                        if (PlaceHeaderAction.FullScreen in visibleActions && onOpenFullScreen != null) {
-                            IconButton(
-                                onClick = onOpenFullScreen,
-                                modifier = Modifier.testTag(PLACE_FULL_SCREEN_TAG),
-                            ) {
-                                MaterialSymbol(
-                                    glyph = "open_in_full",
-                                    contentDescription = strings.openFullScreen,
-                                )
-                            }
-                        }
-                        PlaceOverflowMenu(
-                            place = place,
-                            strings = strings,
-                            bookmarked = bookmarked,
-                            onAction = overflowAction,
-                            onOpenFullScreen = onOpenFullScreen,
-                            hiddenActions = hiddenActions,
+                        MaterialSymbol(
+                            glyph = if (overflowExpanded) "expand_less" else "more_horiz",
+                            contentDescription = if (overflowExpanded) strings.collapse else strings.moreActions,
                         )
                     }
+                } else {
+                    PlaceOverflowMenu(
+                        place = place,
+                        strings = strings,
+                        onAction = onAction,
+                        onOpenFullScreen = onOpenFullScreen,
+                    )
+                }
+                if (onDismiss != null) {
+                    IconButton(onClick = onDismiss) {
+                        Box(
+                            Modifier.size(36.dp).background(
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.06f),
+                                RoundedCornerShape(18.dp),
+                            ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            MaterialSymbol("close", contentDescription = strings.close)
+                        }
+                    }
+                }
+            }
+            // The desktop lays the overflow out inline: a dropdown inside the
+            // sheet's dialog layer opens at the sheet's edge, not under its
+            // button.
+            if (overflowInline && overflowExpanded) {
+                Column {
+                    PlaceOverflowItems(
+                        place = place,
+                        strings = strings,
+                        onAction = onAction,
+                        onDismiss = { overflowExpanded = false },
+                        alignEnd = true,
+                        onOpenFullScreen = onOpenFullScreen,
+                    )
                 }
             }
             if (shareConfirmed && shareConfirmation != null) {
@@ -459,57 +418,128 @@ fun PlaceDetails(
 
         previewMap?.invoke()
 
-        // The photos sit above the verification state and the contact details.
+        place.requiredAppUrl?.let { requiredAppUrl ->
+            InfoRow(
+                glyph = "warning",
+                text = strings.companionWarning(requiredAppUrl.toString().trimEnd('/')),
+                tint = MaterialTheme.colorScheme.error,
+            )
+        }
+
+        if (!showHeader) {
+            PlaceHeading(place, strings, showName = false, modifier = Modifier.padding(horizontal = 16.dp))
+        }
+
+        if (showHeader) {
+            PlaceActions {
+                PlaceButton(strings.directions, "directions", Modifier.weight(1.35f).testTag(PLACE_DIRECTIONS_TAG), ActionStyle.Primary) {
+                    onAction(PlaceAction.Directions)
+                }
+                PlaceButton(
+                    if (bookmarked) strings.saved else strings.save,
+                    if (bookmarked) "bookmark_added" else "bookmark",
+                    Modifier.weight(1f).testTag(PLACE_WATCH_TAG).semantics {
+                        onClick(label = if (bookmarked) strings.removeSaved else strings.save, action = null)
+                    },
+                    style = if (bookmarked) ActionStyle.Primary else ActionStyle.Secondary,
+                ) { onAction(PlaceAction.ToggleBookmark) }
+                PlaceButton(strings.share, "share", Modifier.weight(1f).testTag(PLACE_SHARE_TAG)) {
+                    onAction(PlaceAction.Share)
+                    if (shareConfirmation != null) shareConfirmed = true
+                }
+            }
+        }
+
+        place.address?.takeIf { it.isNotBlank() }?.let {
+            InfoRow(glyph = "place", text = it, onClick = { onAction(PlaceAction.Directions) })
+        }
+        place.phone?.takeIf { it.isNotBlank() }?.let {
+            InfoRow(glyph = "call", text = it, onClick = { onAction(PlaceAction.Phone) })
+        }
+        place.website?.let {
+            InfoRow(
+                glyph = "public",
+                text = it.toString().replace("https://", "").trimEnd('/'),
+                onClick = { onAction(PlaceAction.Website) },
+            )
+        }
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        PlaceActions {
+            PlaceButton(strings.verify, "verified", Modifier.weight(1f).testTag(PLACE_VERIFY_TAG)) {
+                onAction(PlaceAction.Verify)
+            }
+            PlaceButton(strings.comment, "comment", Modifier.weight(1.2f).testTag(PLACE_ADD_COMMENT_TAG)) {
+                onAction(PlaceAction.AddComment)
+            }
+            PlaceButton(strings.boost, "bolt", Modifier.weight(1f).testTag(PLACE_BOOST_TAG), ActionStyle.Boost) {
+                onAction(PlaceAction.Boost)
+            }
+            // The standalone page supplies its own toolbar, without the sheet's overflow.
+            if (!showHeader) {
+                PlaceButton(strings.report, "warning", Modifier.weight(1f).testTag(PLACE_REPORT_TAG)) {
+                    onAction(PlaceAction.Report)
+                }
+            }
+        }
+
         var viewerIndex by remember { mutableStateOf<Int?>(null) }
 
-        // The strip always draws at the same height, with the add tile last:
-        // just the tile when the place has no photos (its glyph combines the
-        // gallery and the plus), the photos followed by the tile otherwise. The
-        // photos are fetched after the sheet opens, so a constant height keeps
-        // the actions below from jumping when they arrive.
-        LazyRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            modifier = Modifier.padding(top = 16.dp, bottom = 8.dp),
-        ) {
-            itemsIndexed(photos) { index, photo ->
-                AsyncImage(
-                    model = photo.thumbnailUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        // The tile reads immediately while its bytes load.
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { viewerIndex = index }
-                        .testTag(PLACE_PHOTO_TAG_PREFIX + index),
-                )
+        if (photos.isEmpty()) {
+            TextButton(
+                onClick = { onAction(PlaceAction.AddPhoto) },
+                enabled = !addingPhoto,
+                modifier = Modifier.align(Alignment.CenterHorizontally).testTag(PLACE_ADD_PHOTO_TAG),
+            ) {
+                if (addingPhoto) {
+                    CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
+                } else {
+                    MaterialSymbol("add_a_photo", contentDescription = null, tint = PlaceColors.accent)
+                }
+                Text(strings.addPhoto, color = PlaceColors.accent, modifier = Modifier.padding(start = 8.dp))
             }
-            // The add affordance is a trailing squared tile, so the row keeps
-            // its height whether or not the place has photos.
-            item {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(72.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable(enabled = !addingPhoto) {
-                            onAction(PlaceAction.AddPhoto)
+        } else {
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                modifier = Modifier.padding(top = 8.dp, bottom = 8.dp),
+            ) {
+                itemsIndexed(photos) { index, photo ->
+                    AsyncImage(
+                        model = photo.thumbnailUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            // The tile reads immediately while its bytes load.
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable { viewerIndex = index }
+                            .testTag(PLACE_PHOTO_TAG_PREFIX + index),
+                    )
+                }
+                item {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(72.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable(enabled = !addingPhoto) {
+                                onAction(PlaceAction.AddPhoto)
+                            }
+                            .testTag(PLACE_ADD_PHOTO_TAG),
+                    ) {
+                        if (addingPhoto) {
+                            CircularProgressIndicator(
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        } else {
+                            MaterialSymbol(
+                                glyph = "add",
+                                contentDescription = strings.addPhoto,
+                            )
                         }
-                        .testTag(PLACE_ADD_PHOTO_TAG),
-                ) {
-                    if (addingPhoto) {
-                        CircularProgressIndicator(
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(24.dp),
-                        )
-                    } else {
-                        MaterialSymbol(
-                            glyph = if (photos.isEmpty()) "add_photo_alternate" else "add",
-                            contentDescription = strings.addPhoto,
-                        )
                     }
                 }
             }
@@ -531,87 +561,6 @@ fun PlaceDetails(
             )
         }
 
-        // The actions sit directly below the photo carousel.
-        ActionRow(
-            startLabel = strings.verify,
-            onStart = { onAction(PlaceAction.Verify) },
-            startGlyph = "verified",
-            startTag = PLACE_VERIFY_TAG,
-            endLabel = strings.report,
-            onEnd = { onAction(PlaceAction.Report) },
-            endGlyph = "warning",
-            endTag = PLACE_REPORT_TAG,
-        )
-        ActionRow(
-            startLabel = strings.boost,
-            onStart = { onAction(PlaceAction.Boost) },
-            startGlyph = "rocket_launch",
-            startTag = PLACE_BOOST_TAG,
-            endLabel = strings.comment,
-            onEnd = { onAction(PlaceAction.AddComment) },
-            endGlyph = "comment",
-            endTag = PLACE_ADD_COMMENT_TAG,
-            bottomPadding = 0.dp,
-        )
-
-        place.requiredAppUrl?.let { requiredAppUrl ->
-            InfoRow(
-                glyph = "warning",
-                text = strings.companionWarning(requiredAppUrl.toString().trimEnd('/')),
-                tint = MaterialTheme.colorScheme.error,
-            )
-        }
-
-        val outdated = place.isOutdated()
-        val verifiedAt = place.verifiedAt
-        var warning by remember { mutableStateOf<String?>(null) }
-
-        if (verifiedAt == null) {
-            InfoRow(
-                glyph = "verified",
-                text = strings.notVerified,
-                tint = MaterialTheme.colorScheme.error,
-                onClick = { warning = strings.verificationWarningNotVerified },
-            )
-        } else {
-            InfoRow(
-                glyph = "verified",
-                text = formatVerifiedAt(verifiedAt),
-                tint = if (outdated) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = if (outdated) {
-                    { warning = strings.verificationWarningOutdated }
-                } else {
-                    null
-                },
-            )
-        }
-
-        warning?.let { message ->
-            AlertDialog(
-                onDismissRequest = { warning = null },
-                title = { Text(text = strings.verificationWarningTitle) },
-                text = { Text(text = message) },
-                confirmButton = {
-                    TextButton(onClick = { warning = null }) {
-                        Text(text = strings.ok)
-                    }
-                },
-            )
-        }
-
-        place.address?.takeIf { it.isNotBlank() }?.let {
-            InfoRow(glyph = "place", text = it, onClick = { onAction(PlaceAction.Directions) })
-        }
-        place.phone?.takeIf { it.isNotBlank() }?.let {
-            InfoRow(glyph = "call", text = it, onClick = { onAction(PlaceAction.Phone) })
-        }
-        place.website?.let {
-            InfoRow(
-                glyph = "public",
-                text = it.toString().replace("https://", "").trimEnd('/'),
-                onClick = { onAction(PlaceAction.Website) },
-            )
-        }
         place.email?.let {
             InfoRow(glyph = "mail", text = it, onClick = { onAction(PlaceAction.Email) })
         }
@@ -650,105 +599,125 @@ fun PlaceDetails(
             InfoRow(glyph = "comment", text = strings.commentsTitle(comments.size.toLong()))
             comments.forEach { CommentRow(item = it) }
         }
-
         footer?.invoke()
     }
 }
 
-private enum class PlaceHeaderAction {
-    FullScreen,
-    Directions,
-    ToggleBookmark,
-    Share,
+@Composable
+private fun PlaceHeading(place: Place, strings: PlaceSheetStrings, showName: Boolean, modifier: Modifier) {
+    val verifiedAt = place.verifiedAt
+    val outdated = place.isOutdated()
+    var warning by remember(place.id) { mutableStateOf(false) }
+    val tint = when {
+        verifiedAt == null -> MaterialTheme.colorScheme.error
+        outdated -> PlaceColors.amber
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    Column(
+        modifier = modifier
+            .then(if (outdated) Modifier.clickable { warning = true } else Modifier)
+            .heightIn(min = 48.dp)
+            .padding(vertical = 5.dp),
+        verticalArrangement = Arrangement.Center,
+    ) {
+        if (showName) {
+            Text(
+                text = place.getLocalizedName(),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            MaterialSymbol(
+                glyph = if (outdated) "schedule" else "verified",
+                contentDescription = null,
+                tint = tint,
+                size = 19.sp,
+            )
+            Text(
+                text = verifiedAt?.let { strings.lastVerified(it.localizedDate()) } ?: strings.notVerified,
+                style = MaterialTheme.typography.bodyMedium,
+                color = tint,
+                modifier = Modifier.padding(start = 6.dp),
+            )
+        }
+    }
+    if (warning) {
+        AlertDialog(
+            onDismissRequest = { warning = false },
+            title = { Text(strings.verificationWarningTitle) },
+            text = {
+                Text(if (verifiedAt == null) strings.verificationWarningNotVerified else strings.verificationWarningOutdated)
+            },
+            confirmButton = {
+                TextButton(onClick = { warning = false }) { Text(strings.ok) }
+            },
+        )
+    }
 }
 
 @Composable
 private fun PlaceOverflowMenu(
     place: Place,
     strings: PlaceSheetStrings,
-    bookmarked: Boolean,
     onAction: (PlaceAction) -> Unit,
     onOpenFullScreen: (() -> Unit)?,
-    hiddenActions: Set<PlaceHeaderAction>,
 ) {
     var expanded by remember { mutableStateOf(false) }
 
-    // The menu anchors to its button, so the Box wraps both and the popup
-    // opens under the button instead of at the header row's edge.
     Box {
         IconButton(
             onClick = { expanded = true },
             modifier = Modifier.testTag(PLACE_OVERFLOW_TAG),
         ) {
-            MaterialSymbol(glyph = "more_vert", contentDescription = null)
+            MaterialSymbol(glyph = "more_horiz", contentDescription = strings.moreActions)
         }
-
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             PlaceOverflowItems(
                 place = place,
                 strings = strings,
-                bookmarked = bookmarked,
                 onAction = onAction,
                 onDismiss = { expanded = false },
                 onOpenFullScreen = onOpenFullScreen,
-                hiddenActions = hiddenActions,
             )
         }
     }
 }
 
-/**
- * The actions the header's overflow holds: the two site links and the OSM edit
- * link, plus whichever toolbar actions did not fit beside the title
- * ([hiddenActions]).
- */
+/** Shared by the sheet dropdown and the inline menu on desktop. */
 @Composable
 private fun PlaceOverflowItems(
     place: Place,
     strings: PlaceSheetStrings,
-    bookmarked: Boolean,
     onAction: (PlaceAction) -> Unit,
     onDismiss: () -> Unit,
     onOpenFullScreen: (() -> Unit)?,
-    hiddenActions: Set<PlaceHeaderAction>,
+    alignEnd: Boolean = false,
 ) {
     val osmUrl = place.osmUrl()
     val osmEditUrl = place.osmEditUrl()
 
-    if (PlaceHeaderAction.Directions in hiddenActions) {
-        MenuItem(strings.directions, glyph = "directions") {
-            onDismiss(); onAction(PlaceAction.Directions)
+    if (onOpenFullScreen != null) {
+        MenuItem(strings.openFullScreen, alignEnd, "open_in_full", Modifier.testTag(PLACE_FULL_SCREEN_TAG)) {
+            onDismiss()
+            onOpenFullScreen()
         }
     }
-    if (PlaceHeaderAction.ToggleBookmark in hiddenActions) {
-        MenuItem(
-            if (bookmarked) strings.unwatch else strings.watch,
-            glyph = if (bookmarked) "bookmark_remove" else "bookmark_add",
-        ) {
-            onDismiss(); onAction(PlaceAction.ToggleBookmark)
-        }
+    MenuItem(strings.report, alignEnd, "warning", Modifier.testTag(PLACE_REPORT_TAG)) {
+        onDismiss()
+        onAction(PlaceAction.Report)
     }
-    if (PlaceHeaderAction.Share in hiddenActions) {
-        MenuItem(strings.share, glyph = "share") {
-            onDismiss(); onAction(PlaceAction.Share)
-        }
-    }
-    MenuItem(strings.viewOnBtcmap, glyph = "public") {
+    MenuItem(strings.viewOnBtcmap, alignEnd = alignEnd) {
         onDismiss(); onAction(PlaceAction.ViewOnBtcmap)
     }
     if (osmUrl != null) {
-        MenuItem(strings.viewOnOsm, glyph = "public") {
+        MenuItem(strings.viewOnOsm, alignEnd = alignEnd) {
             onDismiss(); onAction(PlaceAction.ViewOnOsm)
         }
     }
     if (osmEditUrl != null) {
-        MenuItem(strings.editOnOsm, glyph = "edit") {
+        MenuItem(strings.editOnOsm, alignEnd = alignEnd) {
             onDismiss(); onAction(PlaceAction.EditOnOsm)
-        }
-    }
-    if (PlaceHeaderAction.FullScreen in hiddenActions && onOpenFullScreen != null) {
-        MenuItem(strings.openFullScreen, glyph = "open_in_full") {
-            onDismiss(); onOpenFullScreen()
         }
     }
 }
@@ -756,11 +725,20 @@ private fun PlaceOverflowItems(
 @Composable
 private fun MenuItem(
     label: String,
+    alignEnd: Boolean = false,
     glyph: String? = null,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     DropdownMenuItem(
-        text = { Text(text = label) },
+        modifier = modifier,
+        text = {
+            Text(
+                text = label,
+                textAlign = if (alignEnd) TextAlign.End else TextAlign.Start,
+                modifier = if (alignEnd) Modifier.fillMaxWidth() else Modifier,
+            )
+        },
         leadingIcon = glyph?.let { { MaterialSymbol(glyph = it, contentDescription = null) } },
         onClick = onClick,
     )
@@ -833,7 +811,7 @@ private fun InfoRow(
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         MaterialSymbol(glyph = glyph, contentDescription = null, tint = tint)
-        Spacer(modifier = Modifier.width(20.dp))
+        Spacer(modifier = Modifier.width(14.dp))
         Text(
             text = text,
             style = MaterialTheme.typography.bodyLarge,
@@ -843,53 +821,15 @@ private fun InfoRow(
     }
 }
 
+/** Let long translated labels wrap to another row instead of clipping the action. */
 @Composable
-private fun ActionRow(
-    startLabel: String,
-    onStart: () -> Unit,
-    startGlyph: String? = null,
-    startTag: String? = null,
-    endLabel: String,
-    onEnd: () -> Unit,
-    endGlyph: String? = null,
-    endTag: String? = null,
-    bottomPadding: Dp = 4.dp,
-) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = bottomPadding),
-    ) {
-        OutlinedButton(
-            onClick = onStart,
-            modifier = Modifier
-                .weight(1f)
-                .then(if (startTag != null) Modifier.testTag(startTag) else Modifier),
-        ) {
-            ButtonLabel(label = startLabel, glyph = startGlyph)
-        }
-        OutlinedButton(
-            onClick = onEnd,
-            modifier = Modifier
-                .weight(1f)
-                .then(if (endTag != null) Modifier.testTag(endTag) else Modifier),
-        ) {
-            ButtonLabel(label = endLabel, glyph = endGlyph)
-        }
-    }
-}
-
-/** A button's optional leading icon followed by its label. */
-@Composable
-private fun ButtonLabel(label: String, glyph: String?) {
-    if (glyph != null) {
-        MaterialSymbol(glyph = glyph, contentDescription = null, size = 18.sp)
-        Spacer(modifier = Modifier.width(8.dp))
-    }
-    Text(text = label, maxLines = 1)
-}
-
-private fun formatVerifiedAt(verifiedAt: Instant): String {
-    return verifiedAt.localizedDate()
+private fun PlaceActions(content: @Composable FlowRowScope.() -> Unit) {
+    FlowRow(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
 }
 
 /** True when the place has never been verified, or not within the last year. */

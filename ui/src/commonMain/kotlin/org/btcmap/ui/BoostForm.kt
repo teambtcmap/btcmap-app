@@ -1,27 +1,27 @@
 package org.btcmap.ui
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 /** Test tags so the instrumented tests can drive the form. */
 const val BOOST_CONTINUE_TAG = "boost-continue"
+const val BOOST_PLAN_TAG = "boost-plan"
 const val BOOST_OPTION_TAG_PREFIX = "boost-option-"
 
 /** One selectable boost duration and the label it shows. */
@@ -38,21 +38,18 @@ data class BoostFormUiState(
     val selectedKey: String,
     val optionsEnabled: Boolean,
     val actionsEnabled: Boolean,
-    val showContinue: Boolean,
 )
 
 /**
  * The boost form: the disclosure, the duration choices and the continue button.
- * The invoice block beneath it is a separate composable.
  */
 @Composable
 fun BoostForm(
     state: BoostFormUiState,
-    onContinue: (key: String) -> Unit,
+    onSelect: (key: String) -> Unit,
+    onContinue: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var selected by rememberSaveable { mutableStateOf(state.selectedKey) }
-
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = state.description,
@@ -67,42 +64,43 @@ fun BoostForm(
             modifier = Modifier.padding(top = 24.dp),
         )
 
-        Column(modifier = Modifier.padding(top = 4.dp)) {
-            state.options.forEach { option ->
-                val isSelected = selected == option.key
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .selectable(
-                            selected = isSelected,
-                            enabled = state.optionsEnabled,
-                            role = Role.RadioButton,
-                        ) { selected = option.key }
-                        .padding(vertical = 8.dp)
-                        .testTag(BOOST_OPTION_TAG_PREFIX + option.key),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    RadioButton(selected = isSelected, onClick = null)
-                    Text(
-                        text = option.label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.padding(start = 8.dp),
+        var expanded by remember(state.optionsEnabled) { mutableStateOf(false) }
+        val selected = state.options.first { it.key == state.selectedKey }
+        Box(modifier = Modifier.padding(top = 8.dp)) {
+            OutlinedButton(
+                onClick = { expanded = true },
+                enabled = state.optionsEnabled,
+                modifier = Modifier.fillMaxWidth().testTag(BOOST_PLAN_TAG),
+            ) {
+                Text(selected.label, modifier = Modifier.weight(1f))
+                MaterialSymbol("arrow_drop_down", contentDescription = null)
+            }
+            DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                state.options.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.label) },
+                        trailingIcon = {
+                            if (selected.key == option.key) MaterialSymbol("check", null)
+                        },
+                        onClick = {
+                            expanded = false
+                            onSelect(option.key)
+                        },
+                        modifier = Modifier.testTag(BOOST_OPTION_TAG_PREFIX + option.key),
                     )
                 }
             }
         }
 
-        if (state.showContinue) {
-            Button(
-                onClick = { onContinue(selected) },
-                enabled = state.actionsEnabled,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 24.dp, bottom = 16.dp)
-                    .testTag(BOOST_CONTINUE_TAG),
-            ) {
-                Text(state.continueLabel)
-            }
+        Button(
+            onClick = onContinue,
+            enabled = state.actionsEnabled,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 24.dp, bottom = 16.dp)
+                .testTag(BOOST_CONTINUE_TAG),
+        ) {
+            Text(state.continueLabel)
         }
     }
 }

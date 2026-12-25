@@ -1,23 +1,18 @@
 package org.btcmap.ui
 
+import org.btcmap.settings.Appearance
 import kotlin.time.Duration
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -52,10 +47,8 @@ import org.btcmap.settings.language
 import org.btcmap.settings.mapBearing
 import org.btcmap.settings.mapColor
 import org.btcmap.settings.mapRotationEnabled
-import org.btcmap.settings.mapStyle
 import org.btcmap.settings.mapTilt
 import org.btcmap.settings.mapTiltEnabled
-import org.btcmap.settings.setMapColor
 import org.btcmap.settings.showAttribution
 import org.btcmap.settings.verifiedFilterYears
 import org.btcmap.stats.StatsEntry
@@ -90,10 +83,14 @@ data class SettingsPageLabels(
     val logIn: String,
     val loggedInAs: (name: String) -> String,
     val openProfile: String,
+    val themeTitle: String,
+    val themeName: (Appearance) -> String,
+    val resetMapColors: String,
+    val automaticStyleDescription: String,
     val mapStyle: String,
     val mapStyleValue: (MapStyle) -> String,
-    val customizeColors: String,
-    val customizeColorsSecondary: String,
+    val appearanceTitle: String,
+    val appearanceSummary: String,
     val verifiedFilter: String,
     val verifiedFilterValue: (years: Int) -> String,
     val verifiedFilterYears: List<Int>,
@@ -137,7 +134,7 @@ data class SettingsPageLabels(
 )
 
 /** The dialog the settings list can raise. */
-private enum class SettingsDialog { Language, MapStyle, VerifiedFilter }
+private enum class SettingsDialog { Language, VerifiedFilter }
 
 /** The picker key for "follow the device"; no language tag looks like it. */
 private const val LANGUAGE_SYSTEM_KEY = "__system__"
@@ -152,7 +149,7 @@ private fun languageLabel(tag: String?, systemDefault: String): String =
 
 /**
  * The settings page: the shared [settingsItems] rows, the account row read from
- * the cached user, and the host's dialogs. The colour and database screens are
+ * the cached user, and the host's dialogs. The appearance and database screens are
  * the host's to open.
  */
 @Composable
@@ -162,7 +159,7 @@ fun SettingsPage(
     labels: SettingsPageLabels,
     api: Api? = null,
     onOpenAccount: () -> Unit,
-    onOpenColors: () -> Unit,
+    onOpenAppearance: () -> Unit,
     onOpenDbStats: () -> Unit,
     onOpenImageStats: () -> Unit = {},
     onOpenManageUsers: () -> Unit = {},
@@ -179,7 +176,6 @@ fun SettingsPage(
     var rotation by remember { mutableStateOf(settings.mapRotationEnabled) }
     var tilt by remember { mutableStateOf(settings.mapTiltEnabled) }
     var globe by remember { mutableStateOf(settings.globeMode) }
-    var mapStyle by remember { mutableStateOf(settings.mapStyle) }
     var verifiedYears by remember { mutableStateOf(settings.verifiedFilterYears) }
     var language by remember { mutableStateOf(settings.language) }
 
@@ -242,10 +238,8 @@ fun SettingsPage(
                 accountSecondary = accountSecondary,
                 language = labels.language,
                 languageValue = languageLabel(language, labels.languageSystemDefault),
-                mapStyle = labels.mapStyle,
-                mapStyleValue = labels.mapStyleValue(mapStyle),
-                customizeColors = labels.customizeColors,
-                customizeColorsSecondary = labels.customizeColorsSecondary,
+                appearanceTitle = labels.appearanceTitle,
+                appearanceSummary = labels.appearanceSummary,
                 verifiedFilter = labels.verifiedFilter,
                 verifiedFilterValue = labels.verifiedFilterValue(verifiedYears),
                 showAttribution = labels.showAttribution,
@@ -297,8 +291,7 @@ fun SettingsPage(
             when (key) {
                 "account" -> onOpenAccount()
                 "language" -> dialog = SettingsDialog.Language
-                "mapStyle" -> dialog = SettingsDialog.MapStyle
-                "customizeColors" -> onOpenColors()
+                "appearance" -> onOpenAppearance()
                 "verifiedFilter" -> dialog = SettingsDialog.VerifiedFilter
                 "dbStats" -> onOpenDbStats()
                 "imageStats" -> onOpenImageStats()
@@ -368,21 +361,6 @@ fun SettingsPage(
             onDismiss = { dialog = null },
         )
 
-        SettingsDialog.MapStyle -> RadioPickerDialog(
-            title = labels.mapStyleDialogTitle,
-            options = MapStyle.entries.map { RadioOption(it.name, labels.mapStyleValue(it)) },
-            selectedKey = mapStyle.name,
-            close = labels.close,
-            onSelect = { key ->
-                MapStyle.entries.firstOrNull { it.name == key }?.let {
-                    mapStyle = it
-                    settings.mapStyle = it
-                }
-                dialog = null
-            },
-            onDismiss = { dialog = null },
-        )
-
         SettingsDialog.VerifiedFilter -> RadioPickerDialog(
             title = labels.verifiedFilterDialogTitle,
             options = labels.verifiedFilterYears.map { years ->
@@ -401,57 +379,6 @@ fun SettingsPage(
         )
 
         null -> Unit
-    }
-}
-
-/** The colour screen's strings and the desktop picker's labels. */
-data class ColorsPageLabels(
-    val colorTitle: (MapColor) -> String,
-    val red: String,
-    val green: String,
-    val blue: String,
-    val alpha: String,
-    val ok: String,
-    val reset: String,
-    val cancel: String,
-)
-
-/**
- * The colour screen: the shared list plus the host's colour picker. A chosen
- * colour is written straight to the shared settings and the list re-read, so the
- * map picks it up when it returns.
- */
-@Composable
-fun ColorsPage(
-    settings: Settings,
-    labels: ColorsPageLabels,
-) {
-    var items by remember { mutableStateOf(mapColorItems(settings, labels.colorTitle)) }
-    var picking by remember { mutableStateOf<MapColor?>(null) }
-
-    ColorSettingsScreen(
-        items = items,
-        onItemClick = { key -> picking = MapColor.fromKey(key) },
-    )
-
-    picking?.let { color ->
-        ColorPickerDialog(
-            title = labels.colorTitle(color),
-            initial = settings.mapColor(color),
-            resettable = color.resettable,
-            labels = labels,
-            onPick = { argb ->
-                settings.setMapColor(color, argb)
-                items = mapColorItems(settings, labels.colorTitle)
-                picking = null
-            },
-            onReset = {
-                settings.setMapColor(color, null)
-                items = mapColorItems(settings, labels.colorTitle)
-                picking = null
-            },
-            onDismiss = { picking = null },
-        )
     }
 }
 
@@ -590,7 +517,7 @@ internal fun formatSyncDuration(
 
 /** A titled radio list in a dialog, the shape Android shows as picker dialogs. */
 @Composable
-private fun RadioPickerDialog(
+internal fun RadioPickerDialog(
     title: String,
     options: List<RadioOption>,
     selectedKey: String?,
@@ -616,94 +543,6 @@ private fun RadioPickerDialog(
             TextButton(onClick = onDismiss) { Text(text = close) }
         },
     )
-}
-
-/**
- * A minimal RGBA colour picker: one slider per channel, a live preview and the
- * resulting hex. The Android app uses a Views pop-up instead; only the shared
- * colour keys and defaults are common.
- */
-@Composable
-private fun ColorPickerDialog(
-    title: String,
-    initial: Int,
-    resettable: Boolean,
-    labels: ColorsPageLabels,
-    onPick: (Int) -> Unit,
-    onReset: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var red by remember { mutableFloatStateOf(((initial shr 16) and 0xFF).toFloat()) }
-    var green by remember { mutableFloatStateOf(((initial shr 8) and 0xFF).toFloat()) }
-    var blue by remember { mutableFloatStateOf((initial and 0xFF).toFloat()) }
-    var alpha by remember { mutableFloatStateOf(((initial ushr 24) and 0xFF).toFloat()) }
-
-    val argb = (alpha.toInt() shl 24) or
-        (red.toInt() shl 16) or
-        (green.toInt() shl 8) or
-        blue.toInt()
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(text = title) },
-        text = {
-            Column {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .background(Color(argb)),
-                )
-                ChannelSlider(label = labels.red, value = red) { red = it }
-                ChannelSlider(label = labels.green, value = green) { green = it }
-                ChannelSlider(label = labels.blue, value = blue) { blue = it }
-                ChannelSlider(label = labels.alpha, value = alpha) { alpha = it }
-                Text(
-                    text = "#" + argb.toUInt().toString(16).uppercase().padStart(8, '0'),
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onPick(argb) }) { Text(text = labels.ok) }
-        },
-        dismissButton = {
-            Row {
-                if (resettable) {
-                    TextButton(onClick = onReset) { Text(text = labels.reset) }
-                }
-                TextButton(onClick = onDismiss) { Text(text = labels.cancel) }
-            }
-        },
-    )
-}
-
-@Composable
-private fun ChannelSlider(
-    label: String,
-    value: Float,
-    onChange: (Float) -> Unit,
-) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-    ) {
-        Text(text = label, modifier = Modifier.width(56.dp))
-        Slider(
-            value = value,
-            onValueChange = onChange,
-            valueRange = 0f..255f,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = value.toInt().toString(),
-            modifier = Modifier
-                .width(40.dp)
-                .padding(start = 8.dp),
-        )
-    }
 }
 
 /**

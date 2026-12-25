@@ -64,6 +64,7 @@ class AppServices(
      * group. Null when the host has no network client, leaving local results.
      */
     val nominatimSearch: NominatimSearch? = null,
+    val bundledMapStyles: Boolean = false,
 )
 
 /**
@@ -76,5 +77,5 @@ class AppServices(
 @Composable
 fun AppServices.rememberMapStyle(): MapStyleSpec {
     val style = settings.mapStyle
-    return remember(style) { styleFor(style) }
+    return remember(style, LocalAppDark.current) { styleFor(style) }
 }

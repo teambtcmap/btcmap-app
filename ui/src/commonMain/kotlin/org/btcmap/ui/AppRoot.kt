@@ -1,6 +1,6 @@
 package org.btcmap.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import org.btcmap.settings.appearance
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
@@ -131,7 +131,8 @@ fun AppRoot(
     onRouteChanged: (AppRoute) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
-    AppTheme(iconFont = services.iconFont) {
+    var appearance by remember(services.settings) { mutableStateOf(services.settings.appearance) }
+    AppTheme(iconFont = services.iconFont, appearance = appearance) {
         val nav = rememberNavController(startRoute)
         val scope = rememberCoroutineScope()
         LaunchedEffect(Unit) { registerBack { nav.pop() } }
@@ -201,13 +202,13 @@ fun AppRoot(
         // The system bars overlay the current screen. The map is full-bleed and
         // can be a light style in a dark app, so its own style decides the icon
         // tint there; every other screen paints the theme background, which
-        // already matches the platform's choice.
-        val systemDark = isSystemInDarkTheme()
+        // matches the selected appearance.
+        val appDark = LocalAppDark.current
         PlatformSystemBarIcons(
             light = if (route == AppRoute.Map) {
-                services.settings.mapStyle.isDark(systemDark)
+                services.settings.mapStyle.isDark(appDark)
             } else {
-                systemDark
+                appDark
             },
         )
 
@@ -498,11 +499,15 @@ fun AppRoot(
             }
 
             AppRoute.Colors -> ScreenPage(
-                title = labels.colorsTitle,
+                title = labels.appearanceTitle,
                 onBack = back,
                 backContentDescription = labels.back,
             ) {
-                ColorsPage(settings = services.settings, labels = labels.colors)
+                AppearancePage(
+                    services.settings,
+                    labels.settings,
+                    bundledStyles = services.bundledMapStyles,
+                ) { appearance = it }
             }
 
             AppRoute.DbStats -> DbStatsRoute(
@@ -583,7 +588,7 @@ fun AppRoot(
                             showAuth = true
                         }
                     },
-                    onOpenColors = { nav.push(AppRoute.Colors) },
+                    onOpenAppearance = { nav.push(AppRoute.Colors) },
                     onOpenDbStats = { nav.push(AppRoute.DbStats) },
                     onOpenImageStats = { nav.push(AppRoute.ImageStats) },
                     onOpenManageUsers = { nav.push(AppRoute.ManageUsers) },

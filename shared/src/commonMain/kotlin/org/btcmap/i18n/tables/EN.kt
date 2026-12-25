@@ -2,6 +2,7 @@ package org.btcmap.i18n.tables
 
 // Migrated from app/src/main/res/values/strings.xml
 internal val EN: Map<String, String> = mapOf(
+        "appearance_reset_colors" to "Reset map colours",
         "account" to "BTC Map Account",
         "account_created_sign_in_failed" to "Your account was created, but sign-in failed. Please sign in.",
         "activity_feed_title" to "Activity",
@@ -161,6 +162,15 @@ internal val EN: Map<String, String> = mapOf(
         "crop_photo_hint" to "Drag to move, pinch or scroll to zoom.",
         "current_fee" to "Current fee:",
         "current_password" to "Current password",
+        "appearance" to "Appearance",
+        "appearance_summary" to "Theme and map style",
+        "appearance_theme" to "Theme",
+        "appearance_system" to "System",
+        "appearance_light" to "Light",
+        "appearance_dark" to "Dark",
+        "appearance_bitcoin" to "Bitcoin",
+        "appearance_auto" to "Automatic",
+        "appearance_auto_description" to "Automatic uses a light map with Light and a dark map with Dark or Bitcoin. System follows your device.",
         "customize_colors" to "Customize colors",
         "customize_colors_secondary" to "Marker, badge and button colors",
         "d_sat" to "%1\$s sat",

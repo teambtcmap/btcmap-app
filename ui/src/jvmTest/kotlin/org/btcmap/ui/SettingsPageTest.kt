@@ -1,8 +1,15 @@
 package org.btcmap.ui
 
+import org.btcmap.settings.Appearance
+import org.btcmap.settings.appearance
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.isSelectable
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
@@ -40,9 +47,9 @@ class SettingsPageTest {
     @Test
     fun rows_renderTheSameSettingsAsAndroid() {
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
-            onNodeWithText("Map style").assertIsDisplayed()
-            onNodeWithText("Customize colors").assertIsDisplayed()
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
+            onNodeWithText("Map style").assertDoesNotExist()
+            onNodeWithText("Appearance").assertIsDisplayed()
             onNodeWithText("Only show places").assertIsDisplayed()
             onNodeWithText("Show attribution").assertIsDisplayed()
             onNodeWithText("Allow map rotation").assertIsDisplayed()
@@ -60,7 +67,7 @@ class SettingsPageTest {
     fun accountRow_opensTheAccountPage() {
         var opened = false
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = { opened = true }, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = { opened = true }, onOpenAppearance = {}, onOpenDbStats = {}) }
             onNodeWithText("Account").performClick()
         }
         assertTrue(opened)
@@ -68,11 +75,11 @@ class SettingsPageTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
-    fun customizeColorsRow_opensTheColorsPage() {
+    fun appearanceRow_opensAppearance() {
         var opened = false
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = { opened = true }, onOpenDbStats = {}) }
-            onNodeWithText("Customize colors").performClick()
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = { opened = true }, onOpenDbStats = {}) }
+            onNodeWithText("Appearance").performClick()
         }
         assertTrue(opened)
     }
@@ -82,7 +89,7 @@ class SettingsPageTest {
     fun databaseRow_opensTheDatabasePage() {
         var opened = false
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = { opened = true }) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = { opened = true }) }
             onNode(hasScrollAction()).performScrollToNode(hasText("Database"))
             onNodeWithText("Database").performClick()
         }
@@ -91,13 +98,40 @@ class SettingsPageTest {
 
     @OptIn(ExperimentalTestApi::class)
     @Test
+    fun legacyOverridesCanBeRemovedWithoutChangingTheTheme() {
+        settings.putInt("markerIconColor", 0)
+        settings.appearance = Appearance.Dark
+        runComposeUiTest {
+            setContent { AppTheme { AppearancePage(settings, TEST_SETTINGS_PAGE_LABELS) {} } }
+            onNodeWithText("Reset map colours").performClick().assertDoesNotExist()
+        }
+        assertEquals(null, settings.getIntOrNull("markerIconColor"))
+        assertEquals(Appearance.Dark, settings.appearance)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
     fun mapStyleRow_picksAStyleAndStoresIt() {
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { AppTheme { AppearancePage(settings, TEST_SETTINGS_PAGE_LABELS) {} } }
+            onNodeWithText("Marker background").assertDoesNotExist()
+            onNodeWithText("Bitcoin").performClick()
+            assertEquals(Appearance.Bitcoin, settings.appearance)
             onNodeWithText("Map style").performClick()
-            onNodeWithText("OpenFreeMap Dark").performClick()
+            for (option in MapStyle.entries) {
+                val name = TEST_SETTINGS_PAGE_LABELS.mapStyleValue(option).removePrefix("OpenFreeMap ")
+                onNode(hasText(name) and isSelectable() and hasAnyAncestor(isDialog())).assertExists()
+            }
+            onNode(hasText("Auto (system)") and isSelectable()).assertIsSelected()
+            onNodeWithText("Bright").performClick()
+            onNodeWithText("OpenFreeMap Bright").assertExists()
+            onNodeWithText("Map style").performClick()
+            onNodeWithText("Bright").assertIsSelected()
+            onNodeWithContentDescription("Close").performClick()
+            onNodeWithText("OpenFreeMap Bright").assertExists()
+            onNodeWithText("Follows the theme").assertDoesNotExist()
         }
-        assertEquals(MapStyle.Dark, settings.mapStyle)
+        assertEquals(MapStyle.Bright, settings.mapStyle)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -105,7 +139,7 @@ class SettingsPageTest {
     fun togglingAttribution_writesItThrough() {
         assertTrue(settings.showAttribution)
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             // The first toggle is Show attribution, the second Map rotation.
             onAllNodes(isToggleable())[0].performClick()
         }
@@ -117,7 +151,7 @@ class SettingsPageTest {
     fun togglingAttribution_fromTheLabel_writesItThrough() {
         assertTrue(settings.showAttribution)
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             // The whole row is the toggle, so the label is a target too.
             onNodeWithText("Show attribution").performClick()
         }
@@ -129,7 +163,7 @@ class SettingsPageTest {
     fun togglingMapRotation_resetsTheBearing() {
         settings.mapBearing = 45.0
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             // The first toggle is Show attribution, the second Map rotation.
             onAllNodes(isToggleable())[1].performClick()
         }
@@ -141,7 +175,7 @@ class SettingsPageTest {
     fun togglingMapTilt_resetsTheTilt() {
         settings.mapTilt = 45.0
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             // Show attribution, Map rotation, then Map tilt.
             onAllNodes(isToggleable())[2].performClick()
         }
@@ -153,7 +187,7 @@ class SettingsPageTest {
     fun togglingGlobeMode_writesItThrough() {
         assertTrue(settings.globeMode)
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             // Show attribution, Map rotation, Map tilt, then Globe mode.
             onAllNodes(isToggleable())[3].performClick()
         }
@@ -164,7 +198,7 @@ class SettingsPageTest {
     @Test
     fun rows_areGroupedUnderHeaders() {
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             onNodeWithText("Map").assertIsDisplayed()
             onNodeWithText("Data").assertIsDisplayed()
         }
@@ -175,7 +209,7 @@ class SettingsPageTest {
     fun accountRow_prefersTheDisplayName() {
         signIn(roles = listOf("user"), displayName = "Alice A.")
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             waitUntil(timeoutMillis = 5_000) {
                 onAllNodesWithText("Click to see your profile").fetchSemanticsNodes().isNotEmpty()
             }
@@ -188,7 +222,7 @@ class SettingsPageTest {
     fun manageAreasRow_isShownToAreaManagers() {
         signIn(roles = listOf("area_manager"))
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             // The account row names the signed-in user once the page has read
             // the cached account, which is also when the admin row is included.
             waitUntil(timeoutMillis = 5_000) {
@@ -206,7 +240,7 @@ class SettingsPageTest {
     fun manageAreasRow_isHiddenFromRegularUsers() {
         signIn(roles = listOf("user"))
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             waitUntil(timeoutMillis = 5_000) {
                 onAllNodesWithText("Click to see your profile").fetchSemanticsNodes().isNotEmpty()
             }
@@ -229,7 +263,7 @@ class SettingsPageTest {
                     db,
                     TEST_SETTINGS_PAGE_LABELS,
                     onOpenAccount = {},
-                    onOpenColors = {},
+                    onOpenAppearance = {},
                     onOpenDbStats = {},
                     onOpenManageUsers = { opened = true },
                 )
@@ -248,7 +282,7 @@ class SettingsPageTest {
     fun manageUsersRow_isHiddenFromRegularUsers() {
         signIn(roles = listOf("user"))
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             waitUntil(timeoutMillis = 5_000) {
                 onAllNodesWithText("Click to see your profile").fetchSemanticsNodes().isNotEmpty()
             }
@@ -269,7 +303,7 @@ class SettingsPageTest {
                     db,
                     TEST_SETTINGS_PAGE_LABELS,
                     onOpenAccount = {},
-                    onOpenColors = {},
+                    onOpenAppearance = {},
                     onOpenDbStats = {},
                     onOpenManageComments = { opened = true },
                 )
@@ -288,7 +322,7 @@ class SettingsPageTest {
     fun manageCommentsRow_isHiddenFromRegularUsers() {
         signIn(roles = listOf("user"))
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             waitUntil(timeoutMillis = 5_000) {
                 onAllNodesWithText("Click to see your profile").fetchSemanticsNodes().isNotEmpty()
             }
@@ -309,7 +343,7 @@ class SettingsPageTest {
                     db,
                     TEST_SETTINGS_PAGE_LABELS,
                     onOpenAccount = {},
-                    onOpenColors = {},
+                    onOpenAppearance = {},
                     onOpenDbStats = {},
                     onOpenManagePlaceImages = { opened = true },
                 )
@@ -328,7 +362,7 @@ class SettingsPageTest {
     fun managePlaceImagesRow_isHiddenFromAreaManagersWithoutAnAdminRole() {
         signIn(roles = listOf("area_manager"))
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             waitUntil(timeoutMillis = 5_000) {
                 onAllNodesWithText("Click to see your profile").fetchSemanticsNodes().isNotEmpty()
             }
@@ -351,7 +385,7 @@ class SettingsPageTest {
                     db,
                     TEST_SETTINGS_PAGE_LABELS,
                     onOpenAccount = {},
-                    onOpenColors = {},
+                    onOpenAppearance = {},
                     onOpenDbStats = {},
                     onOpenManageSubmissions = { opened = true },
                 )
@@ -370,7 +404,7 @@ class SettingsPageTest {
     fun manageSubmissionsRow_isHiddenFromAreaManagersWithoutAnAdminRole() {
         signIn(roles = listOf("area_manager"))
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             waitUntil(timeoutMillis = 5_000) {
                 onAllNodesWithText("Click to see your profile").fetchSemanticsNodes().isNotEmpty()
             }
@@ -383,7 +417,7 @@ class SettingsPageTest {
     @Test
     fun aboutGroup_isHiddenWithoutAVersionLabel() {
         runComposeUiTest {
-            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+            setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
             // Scroll to the last row a build without an update channel has, so
             // the absent About rows are proven absent, not merely uncomposed.
             onNode(hasScrollAction()).performScrollToNode(hasText("Image cache"))
@@ -402,7 +436,7 @@ class SettingsPageTest {
                     db,
                     TEST_SETTINGS_PAGE_LABELS,
                     onOpenAccount = {},
-                    onOpenColors = {},
+                    onOpenAppearance = {},
                     onOpenDbStats = {},
                     versionLabel = "1.2.0-beta (311)",
                     onCheckForUpdates = { onResult -> onResult("This is the latest build.") },
@@ -429,7 +463,7 @@ class SettingsPageTest {
                         db,
                         TEST_SETTINGS_PAGE_LABELS,
                         onOpenAccount = {},
-                        onOpenColors = {},
+                        onOpenAppearance = {},
                         onOpenDbStats = {},
                         onLanguageChanged = { changed = true },
                     )
@@ -450,7 +484,7 @@ class SettingsPageTest {
         settings.language = "de"
         try {
             runComposeUiTest {
-                setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenColors = {}, onOpenDbStats = {}) }
+                setContent { SettingsPage(settings, db, TEST_SETTINGS_PAGE_LABELS, onOpenAccount = {}, onOpenAppearance = {}, onOpenDbStats = {}) }
                 // The row shows the stored language, so this opens the picker.
                 onNodeWithText("Deutsch").performClick()
                 onNodeWithText("System default").performClick()

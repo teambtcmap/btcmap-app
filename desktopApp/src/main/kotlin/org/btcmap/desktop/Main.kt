@@ -1,5 +1,7 @@
 package org.btcmap.desktop
 
+import org.btcmap.settings.appearance
+import org.btcmap.ui.LocalAppDark
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import androidx.compose.ui.ComposeUiFlags
@@ -175,7 +177,6 @@ import org.btcmap.util.rethrowIfCancellation
 import org.btcmap.offline.OfflineAreaState
 import org.btcmap.settings.saveMapCamera
 import org.btcmap.settings.KEY_AUTH_TOKEN
-import org.btcmap.settings.MapColor
 import org.btcmap.settings.MapStyle
 import org.btcmap.settings.Settings
 import org.btcmap.settings.apiUrl
@@ -216,8 +217,7 @@ import org.btcmap.ui.AddCommentLabels
 import org.btcmap.ui.AppTheme
 import org.btcmap.ui.BoostScreen
 import org.btcmap.ui.BoostScreenLabels
-import org.btcmap.ui.ColorsPage
-import org.btcmap.ui.ColorsPageLabels
+import org.btcmap.ui.AppearancePage
 import org.btcmap.ui.CommentScreen
 import org.btcmap.ui.CommentScreenLabels
 import org.btcmap.ui.CONTENT_MAX_WIDTH
@@ -514,7 +514,8 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
         DisposableEffect(offlinePacks) { onDispose { offlinePacks.dispose() } }
         val mapHost = rememberDesktopAwtMapPresentationHost(window)
         ProvideDesktopMapPresentationHost(mapHost) {
-            AppTheme(iconFont = iconFont, density = uiDensity) {
+            var appearance by remember(settings) { mutableStateOf(settings.appearance) }
+            AppTheme(iconFont = iconFont, density = uiDensity, appearance = appearance) {
                 // The window's own background is white, which shows through the
                 // transparent rows of screens like the settings list.
                 Surface(modifier = Modifier.fillMaxSize()) {
@@ -734,7 +735,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                     // Its sprite and glyph URLs are served from the app's
                     // resources (the style itself references them with Android's
                     // asset:// scheme, which the Compose map cannot read).
-                    val darkTheme = androidx.compose.foundation.isSystemInDarkTheme()
+                    val darkTheme = LocalAppDark.current
                     val styleAsset = settings.mapStyle.bundledStyleAsset(darkSystemTheme = darkTheme)
                     val styleJson = remember(styleAsset) { bundledStyleJson(styleAsset) }
                     // The attribution colour follows the map style's light/dark
@@ -1442,7 +1443,7 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                                     profileShowsMyEvents = false
                                     nav.push(Route.Account)
                                 },
-                                onOpenColors = { nav.push(Route.Colors) },
+                                onOpenAppearance = { nav.push(Route.Colors) },
                                 onOpenDbStats = { nav.push(Route.DbStats) },
                                 onOpenImageStats = { nav.push(Route.ImageStats) },
                                 onOpenManageUsers = { nav.push(Route.ManageUsers) },
@@ -1786,10 +1787,10 @@ private fun runApp(home: DesktopHome, servicesFuture: CompletableFuture<AppServi
                         }
 
                         Route.Colors -> ScreenPage(
-                            title = LABELS.colorsTitle,
+                            title = LABELS.appearanceTitle,
                             onBack = { nav.pop() },
                         ) {
-                            ColorsPage(settings = settings, labels = COLORS_PAGE_LABELS)
+                            AppearancePage(settings, SETTINGS_PAGE_LABELS) { appearance = it }
                         }
 
                         Route.ImageStats -> {
@@ -2903,7 +2904,7 @@ private fun DesktopAreaScreen(
     // The hosted style the pack is downloaded from and matched against; the map
     // itself draws the bundled asset, which shares the same tile sources.
     val offlineStyleUrl = settings.mapStyle.offlineDownloadStyleUrl(
-        darkSystemTheme = androidx.compose.foundation.isSystemInDarkTheme(),
+        darkSystemTheme = LocalAppDark.current,
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -3136,7 +3137,7 @@ private fun renderScreen(spec: String) {
                         db = db,
                         labels = SETTINGS_PAGE_LABELS,
                         onOpenAccount = {},
-                        onOpenColors = {},
+                        onOpenAppearance = {},
                         onOpenDbStats = {},
                     )
 
@@ -3158,12 +3159,12 @@ private fun renderScreen(spec: String) {
                         delete = {},
                     )
 
+                    "colors" -> AppearancePage(settings, SETTINGS_PAGE_LABELS) {}
                     "managesubmissions" -> ManageSubmissionsScreen(
                         labels = LABELS.manageSubmissions,
                         load = { emptyList() },
                     )
 
-                    "colors" -> ColorsPage(settings = settings, labels = COLORS_PAGE_LABELS)
                     "dbstats" -> DbStatsPage(
                         db = db,
                         settings = settings,
@@ -3612,7 +3613,6 @@ private val COMMENT_LABELS get() = LABELS.addComment
 private val VERIFIED_FILTER_YEARS get() = LABELS.settings.verifiedFilterYears
 private val DESKTOP_DB_STATS_LABELS get() = LABELS.dbStats.dbStats
 private val SETTINGS_PAGE_LABELS get() = LABELS.settings
-private val COLORS_PAGE_LABELS get() = LABELS.colors
 private val DB_STATS_PAGE_LABELS get() = LABELS.dbStats
 private val PROFILE_LABELS get() = LABELS.userProfile
 private val UPLOADED_IMAGES_LABELS get() = LABELS.uploadedImages
